@@ -118,21 +118,31 @@ final class GitShell
     /**
      * The repositories were made by the web server's account, so git, running as the SSH
      * account, would refuse them as "dubious ownership". This trusts just the one asked for.
-     * The setting is passed in the environment, so git's own child processes get it too.
+     * Git only honours safe.directory from a config file (system or global), not from -c or
+     * GIT_CONFIG_COUNT. So a one-line global config is written for this connection and
+     * GIT_CONFIG_GLOBAL points to it. The environment is inherited by git's child processes.
      */
     private static function OpenTrusted(UserWorkspace $workspace, string $name): GitRepository
     {
         $path = $workspace->Root() . '/' . $name;
 
         // inherited values could point git somewhere else
-        foreach (['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_NAMESPACE', 'GIT_OBJECT_DIRECTORY', 'GIT_COMMON_DIR', 'GIT_CONFIG_PARAMETERS'] as $variable) {
+        foreach (['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_NAMESPACE', 'GIT_OBJECT_DIRECTORY', 'GIT_COMMON_DIR', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT'] as $variable) {
             putenv($variable);
         }
-        putenv('GIT_CONFIG_COUNT=2');
-        putenv('GIT_CONFIG_KEY_0=safe.directory');
-        putenv('GIT_CONFIG_VALUE_0=' . $path);
-        putenv('GIT_CONFIG_KEY_1=safe.directory');
-        putenv('GIT_CONFIG_VALUE_1=' . $path . '/.git');
+
+        $quote = static fn(string $value) => '"' . str_replace(['\\', '"'], ['\\\\', '\\"'], $value) . '"';
+        $file = @tempnam(sys_get_temp_dir(), 'lgc');
+        if ($file === false) {
+            $file = @tempnam(DataFolder::Folder('tmp'), 'lgc');
+        }
+        if ($file === false || @file_put_contents($file, "[safe]\n\tdirectory = " . $quote($path) . "\n\tdirectory = " . $quote($path . '/.git') . "\n") === false) {
+            throw new RuntimeException('Could not write the trust setting for ' . $name);
+        }
+        register_shutdown_function(static function () use ($file): void {
+            @unlink($file);
+        });
+        putenv('GIT_CONFIG_GLOBAL=' . $file);
 
         return $workspace->Open($name);
     }
