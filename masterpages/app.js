@@ -60,3 +60,8 @@
         }
     });
 }());
+/* The contribution calendar starts at its most recent weeks, with older ones scrolled off to the left */
+(function () {
+    'use strict';
+    document.querySelectorAll('.contrib-scroll').forEach(function (box) { box.scrollLeft = box.scrollWidth; });
+}());

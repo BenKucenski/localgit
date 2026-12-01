@@ -15,7 +15,7 @@ $path = strtolower(rtrim((string)parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_UR
 
 // heading => [label, icon, address, other addresses that belong to it]
 $menu = [
-    'Workspace' => [['Dashboard', 'grid', '/dashboard', ['/repo']]],
+    'Workspace' => [['Dashboard', 'grid', '/dashboard', ['/repo']], ['Contributions', 'activity', '/contributions', []]],
     'Account' => [['SSH keys', 'key', '/keys', []], ['Change password', 'lock', '/password', []]],
     'More' => [['Help', 'help', '/help', []]],
 ];
