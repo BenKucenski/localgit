@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Only for a website that still points at the project folder. Point it at the "public"
+     folder instead (see README, "Putting it on the internet"). Until then, EVERY request goes
+     to the app, so IIS never hands out a project file. -->
+<configuration>
+    <system.webServer>
+        <!-- IIS sees tunnel visitors as local, so it must never send its detailed error pages -->
+        <httpErrors errorMode="Custom" existingResponse="PassThrough" />
+        <rewrite>
+            <rules>
+                <rule name="localgit everything to the app" stopProcessing="true">
+                    <match url=".*" />
+                    <action type="Rewrite" url="index.php" />
+                </rule>
+            </rules>
+        </rewrite>
+    </system.webServer>
+</configuration>
