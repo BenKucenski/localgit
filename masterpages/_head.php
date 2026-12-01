@@ -35,6 +35,19 @@ declare(strict_types=1);
         .narrow button { width: 100%; margin-top: 20px; }
         .error { margin: 0; padding: 10px 12px; color: var(--error); background: var(--error-bg); border-radius: 6px; }
 
+        header nav { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+        textarea { display: block; width: 100%; padding: 8px 10px; font: 13px/1.45 ui-monospace, Consolas, monospace; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
+        .panel + .card { margin-top: 0; }
+        main > .hint { margin-bottom: 16px; }
+        .card + .guide { margin-top: 16px; }
+        .guide h3 { margin: 20px 0 4px; font-size: 1rem; }
+        .guide pre { margin: 8px 0; padding: 10px 12px; overflow-x: auto; font-size: 13px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; user-select: all; }
+        .guide code { overflow-wrap: anywhere; }
+        .confirm { margin-top: 6px; }
+        .confirm summary { width: fit-content; cursor: pointer; color: var(--accent); }
+        .confirm form { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 8px; }
+        button.danger { background: #b62324; }
+
         /* repository browser */
         a { color: var(--accent); text-decoration: none; }
         a:hover { text-decoration: underline; }

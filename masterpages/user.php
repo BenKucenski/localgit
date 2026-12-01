@@ -11,7 +11,11 @@ use QuickDRY\Web\Csrf;
 <?php require __DIR__ . '/_head.php'; ?>
 <body>
 <header>
-    <strong>localgit</strong>
+    <nav>
+        <strong>localgit</strong>
+        <a href="/dashboard">Dashboard</a>
+        <a href="/keys">SSH keys</a>
+    </nav>
     <form method="post" action="/signout">
         <?= Csrf::HiddenInput() ?>
         <span><?= htmlspecialchars((string)CurrentUser::ID()) ?></span>

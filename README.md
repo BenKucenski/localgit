@@ -36,6 +36,15 @@ The home page (`/home`) is the sign-in form; signing in goes to `/dashboard`.
 - Over plain HTTP the password isn't encrypted in transit. Keep the site on `localhost`, or put it behind HTTPS.
 - `models\CurrentUser::ID()` is the signed-in email address, or null.
 
+## SSH keys
+
+Signed-in users add, view and delete SSH public keys on `/keys`, which also explains how to generate one. **Nothing uses the keys yet:** there is no SSH access to the repositories.
+
+- Accepted: Ed25519, ECDSA, RSA (2048 bits or more) and hardware security key (`sk-`) types. DSA and private keys are refused.
+- A key can be registered only once across all users, so it will identify one account.
+- Keys are saved in `DATA_FOLDER/keys/<user hash>.json` as type and key data only. The comment isn't part of the saved key line (it's used as the title if you give none).
+- Deleting an account leaves its key file. **Whatever adds SSH access must check that the account still exists**, and must not give a key a shell: restrict it to Git commands in the user's own folder.
+
 ## Repositories
 
 Signed-in users create repositories from the dashboard. Each one is a normal (not bare) repository in `DATA_FOLDER/<user hash>/<name>`, where the hash is the SHA-256 of the account's email. Deleting an account leaves its repositories; recreating the account with the same email gets them back.
