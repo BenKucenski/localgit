@@ -9,11 +9,32 @@ Needs PHP 8.4+, Composer and Git for Windows (developed against Git 2.45).
 ```
 composer install
 composer test
-php -S localhost:8000 index.php
+php -S localhost:8000 -t public public/index.php
 ```
 
-`DATA_FOLDER` in `env.php` must be an existing, writable folder outside the web root.
+The website is the **`public/`** folder only: point IIS or Apache at it. (`index.php` in the project folder only keeps a site that still points there working.)
+
+`DATA_FOLDER` in `env.php` must be an existing, writable folder outside the project.
 `git.exe` is found automatically; set `GIT_BINARY` to override.
+
+## Putting it on the internet
+
+A tunnel (such as Cloudflare Tunnel) connects from this computer, so no public IP address is needed, but its visitors look local. Check all of these first:
+
+1. **Point the web server at `public/`.** In IIS Manager: select the site, **Basic Settings**, and set **Physical path** to the project's `public` folder. The application pool needs read access to the whole project, not only `public`. Until you do this, the project folder's own `web.config` (not in Git) must send every request to the app:
+
+   ```xml
+   <rule name="localgit everything to the app" stopProcessing="true"><match url=".*" /><action type="Rewrite" url="index.php" /></rule>
+   ```
+2. In `env.php`, keep `SHOW_ERRORS = 0` and `SHOW_LOCAL_DETAILS = false`. (`SHOW_NOTICES` must stay defined: QuickDRY crashes without it when errors are off.)
+3. Keep `<httpErrors errorMode="Custom" ...>` in `web.config`. IIS's default shows detailed errors to "local" requests, which includes everything from a tunnel.
+4. Serve the site only over HTTPS (for example, Cloudflare's **Always Use HTTPS**). The tunnel must send `X-Forwarded-Proto: https`, which marks the sign-in cookie secure and turns on HSTS.
+5. The tunnel should send the visitor's address (`CF-Connecting-IP` or `X-Forwarded-For`). Without it, every visitor shares one address for sign-in rate limits.
+6. The only protection on sign-in is the password and rate limits. Consider an access gate in front, such as Cloudflare Access.
+
+### Local details
+
+`SHOW_LOCAL_DETAILS = true` shows folder paths, your account name and the SSH server setup steps, only to requests that come straight from this computer. A request with any proxy or tunnel header is refused whatever address it claims, but a tunnel that adds no headers can't be told apart, so leave it `false` on a public site.
 
 ## User accounts
 
@@ -38,7 +59,7 @@ The home page (`/home`) is the sign-in form; signing in goes to `/dashboard`.
 
 ## SSH access
 
-The **Help** page (`/help`) walks through setting up Windows' OpenSSH server and connecting to it. Server setup steps are shown only to a browser on the computer running localgit, with its real folders filled in. SSH is off until `SSH_HOST` is set in `env.php`.
+The **Help** page (`/help`) walks through setting up Windows' OpenSSH server and connecting to it. Server setup steps appear only with `SHOW_LOCAL_DETAILS` (see above), with the real folders filled in. SSH is off until `SSH_HOST` is set in `env.php`.
 
 - Everyone connects as one limited account (`git`). Each line of `authorized_keys` is `restrict` plus a forced command, `tasks/git_shell.php <user hash> <key id>`, which allows only `git-upload-pack` and `git-receive-pack` on that user's repositories, opened through `UserWorkspace`. It checks on every connection that the key and account still exist.
 - `tasks/sync_ssh_keys.php` writes `authorized_keys`; a scheduled task runs it as the `git` account every minute.
@@ -62,9 +83,9 @@ Signed-in users create repositories from the dashboard. Each one is a normal (no
 
 ### Cloning
 
-A repository's top page has clone directions. They use the SSH address once SSH is set up (see SSH access). Cloning from the folder's path also works, but only on the computer running localgit, so the path is shown only to browsers on that computer. If you put a proxy on the same machine in front of the site, make sure it sends `X-Forwarded-For`; without it, remote visitors look local.
+A repository's top page has clone directions. They use the SSH address once SSH is set up (see SSH access). Cloning from the folder's path also works, but only on the computer running localgit, and the path is shown only with `SHOW_LOCAL_DETAILS`.
 
-So that pushes work, repositories get `receive.denyCurrentBranch = updateInstead`: a push to the checked-out branch also updates the folder's files, and is refused if they have uncommitted changes. New repositories get it when created; older ones when their top page is first viewed from this computer.
+So that pushes work, repositories get `receive.denyCurrentBranch = updateInstead`: a push to the checked-out branch also updates the folder's files, and is refused if they have uncommitted changes. New repositories get it when created; older ones when their top page is first viewed.
 
 Click a repository to browse it. The pages don't change files or history:
 
@@ -137,4 +158,4 @@ Failures throw `GitException`; its `Result` has the exit code and output.
 ## Before putting a web UI on this
 
 - A repository's own hooks and config can run programs. Only open repositories you trust, and don't let a request choose arbitrary folders, config keys or `Run()` arguments.
-- Under IIS or Apache, PHP runs as a service account. It won't see your saved credentials or `.gitconfig`, and Git will refuse repositories owned by another user ("dubious ownership"). For a local tool, `php -S localhost:8000 index.php` runs as you.
+- Under IIS or Apache, PHP runs as a service account. It won't see your saved credentials or `.gitconfig`, and Git will refuse repositories owned by another user ("dubious ownership"). For a local tool, `php -S localhost:8000 -t public public/index.php` runs as you.

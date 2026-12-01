@@ -3,6 +3,8 @@
 /web.config
 /.idea
 # copied from vendor by quickdry-publish on every composer install/update
+/public/QuickDRY
+# an older copy, from before the public folder
 /QuickDRY
 
 /.phpunit.cache

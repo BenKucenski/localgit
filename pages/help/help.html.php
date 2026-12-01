@@ -50,7 +50,9 @@ $q = static fn(string $value) => Html::E(help::Quote($value));
 </div>
 
 <?php if (!$setup) { ?>
-    <p class="hint">The server setup directions are shown only in a browser on the computer that runs localgit.</p>
+    <p class="hint">The server setup directions are hidden. Whoever runs this server can show them by setting
+        <code>SHOW_LOCAL_DETAILS</code> to <code>true</code> in <code>env.php</code> and browsing directly from that computer.
+        Never turn it on while the site can be reached through a tunnel or proxy.</p>
     <?php return;
 } ?>
 

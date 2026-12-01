@@ -10,7 +10,15 @@ const SESSION_NAME = 'localgit';
 // e.g. 'C:/inetpub/myapp-data' or '/var/lib/myapp'
 const DATA_FOLDER = 'C:/web/data/data_git';
 
-const SHOW_ERRORS = 1;
+// Shows PHP's error details to whoever is browsing. Keep it 0 if anyone else can reach the site.
+const SHOW_ERRORS = 0;
+// QuickDRY's logger reads this whenever SHOW_ERRORS is 0, and crashes if it isn't defined.
+const SHOW_NOTICES = 0;
+
+// true shows folder paths, your account name and the SSH server setup steps, to browsers
+// connecting directly from this computer. Keep it false on a site reachable through a
+// tunnel or proxy.
+const SHOW_LOCAL_DETAILS = false;
 
 // REQUIRED: QuickDRY reads this whenever it fills a strongType object
 // (query results, API replies). true stops with an error that lists any

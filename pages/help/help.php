@@ -15,7 +15,7 @@ use QuickDRY\Web\BasePage;
 class help extends BasePage
 {
     /**
-     * Values for the setup commands. Null for visitors on another computer: the steps are
+     * Values for the setup commands. Null unless local details may be shown: the steps are
      * for whoever runs the server, and show its folders and account name.
      *
      * @var array{data:string,app:string,php:string,ssh:string,appPool:?string}|null
@@ -31,7 +31,7 @@ class help extends BasePage
 
     public static function Get(): void
     {
-        if (!Visitor::IsLocal()) {
+        if (!Visitor::MaySeeLocalDetails()) {
             return;
         }
 

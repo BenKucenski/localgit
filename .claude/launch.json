@@ -4,7 +4,7 @@
     {
       "name": "localgit",
       "runtimeExecutable": "php",
-      "runtimeArgs": ["-S", "localhost:8000", "index.php"],
+      "runtimeArgs": ["-S", "localhost:8000", "-t", "public", "public/index.php"],
       "port": 8000
     }
   ]

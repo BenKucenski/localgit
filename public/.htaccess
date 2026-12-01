@@ -1,0 +1,8 @@
+AddDefaultCharset UTF-8
+
+RewriteEngine on
+RewriteBase /
+# real files in this folder are served as they are; everything else is the app
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^ index.php [L]
+SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1

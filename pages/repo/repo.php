@@ -27,7 +27,7 @@ class repo extends RepoPage
     public static int $CommitCount = 0;
     /** true on the repository's top page, where the clone directions go */
     public static bool $ShowClone = false;
-    /** what to give "git clone": the folder's path; null for visitors on another computer */
+    /** the repository's folder, for cloning without SSH; null unless local details may be shown */
     public static ?string $CloneSource = null;
 
     public static function Get(): void
@@ -70,15 +70,15 @@ class repo extends RepoPage
     }
 
     /**
-     * Cloning from the folder itself only works on this computer, so the path is only shown to
-     * a browser here. The SSH address (when SSH is set up) is shown to everyone.
+     * The SSH address (when SSH is set up) is shown to everyone. The folder path only works on
+     * this computer and reveals where things are, so it needs MaySeeLocalDetails().
      */
     private static function PrepareClone(): void
     {
         self::$ShowClone = true;
-        if (Visitor::IsLocal()) {
-            // repositories made before this setting existed get it now
-            (new UserWorkspace(CurrentUser::Account()))->AcceptPushes(self::$Browser->Repo);
+        // repositories made before the push settings existed get them now
+        (new UserWorkspace(CurrentUser::Account()))->AcceptPushes(self::$Browser->Repo);
+        if (Visitor::MaySeeLocalDetails()) {
             self::$CloneSource = self::$Browser->Repo->Path;
         }
     }

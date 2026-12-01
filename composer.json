@@ -15,10 +15,10 @@
   "scripts": {
     "test": "phpunit",
     "post-install-cmd": [
-      "@php vendor/benkucenski/quickdry9/bin/quickdry-publish"
+      "@php vendor/benkucenski/quickdry9/bin/quickdry-publish public"
     ],
     "post-update-cmd": [
-      "@php vendor/benkucenski/quickdry9/bin/quickdry-publish"
+      "@php vendor/benkucenski/quickdry9/bin/quickdry-publish public"
     ]
   },
   "require-dev": {

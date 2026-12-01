@@ -19,7 +19,7 @@ $argument = $ssh ?? '"' . $folder . '"';
     <summary>Clone this repository</summary>
     <div class="guide pad">
         <?php if ($source === null) { ?>
-            <p>Cloning from another computer isn't available yet, because SSH isn't set up. See <a href="/help">Help</a>.</p>
+            <p>Cloning isn't available yet, because SSH isn't set up. See <a href="/help">Help</a>.</p>
         <?php } else { ?>
             <?php if ($ssh !== null) { ?>
                 <p>These commands connect over SSH, using your key. First <a href="/keys">add your SSH key</a>;
