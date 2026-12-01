@@ -145,18 +145,20 @@ icacls "$data\keys" /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544
 icacls $ssh /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' 'git:(OI)(CI)M'</pre>
     <?php if ($setup['appPool'] !== null) { ?>
         <h3 id="iis-access">Step 4, for IIS: give the website its access back</h3>
-        <p>Run these right away. The website may read the app but not change it, may change the data it creates, and may only
-            read the accounts, which are created from the command line.</p>
+        <p>Run these right away. The website may read the app but not change it, and may change the data it creates. That includes
+            the accounts folder, because people change their own passwords on the website. (Accounts are still only
+            <em>created</em> from the command line.)</p>
         <pre># IIS: read the app
 icacls $app /grant "${pool}:(OI)(CI)RX"
 # IIS: repositories, cache, logs and keys
 icacls $data /grant "${pool}:(OI)(CI)M"
 icacls "$data\keys" /grant "${pool}:(OI)(CI)M"
-# IIS: accounts, read only
-icacls "$data\users" /grant "${pool}:(OI)(CI)RX"</pre>
-        <p>Then reload a page of the website. If IIS shows error <code>401.3</code>, its anonymous visitors use the separate
-            <code>IUSR</code> account: in IIS Manager, open the site's <strong>Authentication</strong>, edit
-            <strong>Anonymous Authentication</strong>, and choose <strong>Application pool identity</strong>.</p>
+# IIS: accounts (people change their own password on the website)
+icacls "$data\users" /grant "${pool}:(OI)(CI)M"</pre>
+        <p class="hint">If you set this up before passwords could be changed on the website, the website only has read access to the
+            accounts. Run just the last line again, and the Change Password page will work.</p>
+        <p>Then reload a page of the website. If it answers with a <strong>401</strong> error instead, IIS is using its default
+            anonymous account: follow <a href="#iis-anonymous">step 9</a> and choose <strong>Application pool identity</strong>.</p>
     <?php } ?>
     <p>Check the result. You shouldn't see <strong>Authenticated Users</strong> or <strong>Everyone</strong>:</p>
     <pre>icacls $app; icacls $data; icacls "$data\users"; icacls $ssh</pre>
@@ -291,6 +293,30 @@ Get-Content "$ssh\authorized_keys"</pre>
     <p>Then open an <strong>ordinary</strong> (not administrator) terminal as yourself, and test your key:</p>
     <pre><?= Html::E(SshSettings::TestCommand()) ?></pre>
     <p>When that greets you, <a href="#using-ssh">clone a repository</a>. Make a commit and push it to check both directions.</p>
+
+    <h3 id="iis-anonymous">Step 9. If you use IIS: let visitors in without a Windows sign-in</h3>
+    <p>Do this once everything above works, and again if you ever recreate the website in IIS. Step 4 removed the broad permissions that
+        let IIS's default anonymous account read the website. IIS then refuses every visitor with an <strong>empty 401
+        error</strong>, which through a tunnel looks like Cloudflare blocking you. The fix is to have IIS read the website as its
+        own application pool identity, the account that step 4 gave access to.</p>
+    <ol>
+        <li>Open <strong>IIS Manager</strong>. In <strong>Connections</strong>, expand <strong>Sites</strong> and select this website.</li>
+        <li>Double-click <strong>Authentication</strong>.</li>
+        <li>Select <strong>Anonymous Authentication</strong>. Its status must be <strong>Enabled</strong>; if it says Disabled, choose
+            <strong>Enable</strong> in the <strong>Actions</strong> pane on the right. Leave <strong>ASP.NET Impersonation</strong> disabled.</li>
+        <li>With it selected, choose <strong>Edit&hellip;</strong> in the <strong>Actions</strong> pane. In <strong>Edit Anonymous
+            Authentication Credentials</strong>, select <strong>Application pool identity</strong> (not <strong>Specific user</strong>)
+            and select <strong>OK</strong>.</li>
+        <li>Check that the website uses the application pool you gave access to in step 4. Select the website, choose <strong>Basic
+            Settings&hellip;</strong> in the <strong>Actions</strong> pane, and compare <strong>Application pool</strong> with
+            <code>$pool</code>. A site created or renamed in IIS usually gets a pool of its own, named after the site: if
+            it's different, run the IIS commands in step 4 again with the new pool's name
+            (<code>IIS APPPOOL\</code> followed by the pool's name).</li>
+        <li>Reload the website. You don't need to restart IIS.</li>
+    </ol>
+    <p class="hint">Administrators can list each site's pool and folder in an administrator PowerShell window with
+        <code>Import-Module WebAdministration; Get-Website | Select-Object Name, State, PhysicalPath, ApplicationPool</code>.
+        The website's folder should be this app's <code>public</code> folder.</p>
 </div>
 
 <div class="card guide" id="cloudflare">
@@ -445,6 +471,16 @@ Get-ScheduledTaskInfo -TaskName 'localgit SSH keys' | Select-Object LastRunTime,
 
     <h3>Common problems</h3>
     <ul>
+        <li><strong>"Your password couldn't be saved" on the Change Password page:</strong> the website can read the accounts folder
+            but not write to it. In an administrator window, set the values from <a href="#server-setup">step 1</a> and run the
+            last IIS command in step 4 (the one for <code>$data\users</code>). The reason is also in PHP's error log.</li>
+        <li><strong>An empty 401 error from the website, or from your Cloudflare address:</strong> IIS isn't letting anonymous
+            visitors read the website. Follow <a href="#iis-anonymous">step 9</a>: Authentication &rarr; Anonymous Authentication
+            &rarr; <strong>Application pool identity</strong>. To see IIS's own reason, look in its log
+            (<code>C:\inetpub\logs\LogFiles</code>, administrator window): the numbers after <code>401</code> are the sub-status
+            and Windows error. Sub-status <code>3</code> with error <code>5</code> means a folder permission (step 4 and its IIS
+            commands, for the account the site really uses); <code>2</code> means anonymous access is disabled or misconfigured
+            (step 9). Cloudflare's own error pages and <code>Server: cloudflare</code> alone don't tell you which side sent it.</li>
         <li><strong>IIS error 500.19, "insufficient permissions" on web.config:</strong> step 4 removed the website's access.
             In an administrator window, set the values from <a href="#server-setup">step 1</a> and run the IIS commands in step 4.
             If this page won't load, the account is <code>IIS APPPOOL\</code> followed by the application pool's name, which is

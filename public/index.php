@@ -1,7 +1,10 @@
 <?php
 declare(strict_types=1);
 
+use common\web\PasswordGate;
+use models\CurrentUser;
 use QuickDRY\Utilities\Dates;
+use QuickDRY\Utilities\HTTP;
 use QuickDRY\Utilities\Log;
 use QuickDRY\Utilities\Metrics;
 use QuickDRY\Web\Web;
@@ -73,6 +76,12 @@ $web->Init(
 // need a sign-in, and signed-out visitors are sent to the sign-in form on /home.
 $web->SetSecureMasterPages([MASTERPAGE_USER]);
 $web->SignInPage = '/home';
+
+// Someone who must choose a new password (an account made on the command line) can't use
+// anything else until they have: this is the one place that enforces it.
+if (PasswordGate::MustRedirect($web->CurrentPage ?? '/', CurrentUser::MustChangePassword())) {
+    HTTP::Redirect(PasswordGate::CHANGE_PAGE);
+}
 
 // Everything that can change data needs the CSRF token: put Csrf::HiddenInput() in each form.
 $web->RequireCSRFToken = true;

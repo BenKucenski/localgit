@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace pages\home;
 
+use common\web\PasswordGate;
 use models\CurrentUser;
 use QuickDRY\Utilities\HTTP;
 use QuickDRY\Utilities\RateLimit;
@@ -32,7 +33,7 @@ class home extends BasePage
     public static function Get(): void
     {
         if (CurrentUser::ID()) {
-            HTTP::Redirect('/dashboard');
+            HTTP::Redirect(CurrentUser::MustChangePassword() ? PasswordGate::CHANGE_PAGE : '/dashboard');
         }
 
         self::$Email = (string)Session::Get('signin_email');
@@ -62,7 +63,8 @@ class home extends BasePage
         }
 
         RateLimit::Clear('signin_email', $pair);
-        HTTP::Redirect('/dashboard');
+        // an account made on the command line has to choose its own password first
+        HTTP::Redirect(CurrentUser::MustChangePassword() ? PasswordGate::CHANGE_PAGE : '/dashboard');
     }
 
     /** Redirect rather than render, so reloading doesn't resend the password */

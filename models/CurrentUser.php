@@ -35,6 +35,26 @@ class CurrentUser implements ICurrentUser
         return self::Account()?->Email;
     }
 
+    /** True when someone is signed in and still has to choose their own password */
+    public static function MustChangePassword(): bool
+    {
+        return self::Account()?->MustChangePassword === true;
+    }
+
+    /**
+     * After the signed-in person changes their password: keeps this session going with the new
+     * password's stamp. Every other session has the old stamp, so those end.
+     */
+    public static function PasswordChanged(UserAccount $account): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_regenerate_id(true);
+        }
+        $_SESSION[self::SESSION_EMAIL] = $account->Email;
+        $_SESSION[self::SESSION_STAMP] = self::Stamp($account);
+        unset($_SESSION['csrf_token']);
+    }
+
     /**
      * @return bool false when the email or password is wrong (which one isn't revealed)
      */

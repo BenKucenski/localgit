@@ -46,7 +46,9 @@ There is no web registration. Create accounts from the command line:
 php tasks/create_user.php
 ```
 
-It asks for an email address and a password (8 characters or more, hidden as you type). Each account is a JSON file in `DATA_FOLDER/users/`, named with a SHA-256 hash of the email and holding the email, a password hash and the creation time. The password itself is never stored. An existing account is never overwritten; to reset one, delete its file and run the task again.
+It asks for an email address and a first password to give the person (8 characters or more, hidden as you type). Each account is a JSON file in `DATA_FOLDER/users/`, named with a SHA-256 hash of the email and holding the email, a password hash, the creation time and `"reset_password": true`. The password itself is never stored. An existing account is never overwritten; to reset one, delete its file and run the task again, which sets the flag again.
+
+**Changing passwords.** While `reset_password` is true, the person can use only the Change Password page (and sign out) until they choose their own password; that clears the flag. Anyone can change their password later on `/password`, which needs the current one, signs them out everywhere else, and is rate limited. Accounts made before the flag existed are not forced to change. Because the website now writes account files, its account needs **modify** access to `DATA_FOLDER/users` (see step 4 of the Help page for IIS).
 
 ## Signing in
 
@@ -54,6 +56,7 @@ The home page (`/home`) is the sign-in form; signing in goes to `/dashboard`.
 
 - A page is signed-in only when it uses `MASTERPAGE_USER` (set in its `Init()`). Signed-out visitors are sent to the sign-in form. The check runs after `Init()`, so don't change data there, and a page without that master page is public.
 - Every form needs `Csrf::HiddenInput()`.
+- The pages look like the Publisher Studio site (navy top bar, collapsible side menu, light cards) but use no files from other sites: the styles are in `masterpages/theme.css` and the few behaviours in `masterpages/app.js`, both put inside each page. Password boxes use `common\web\Form::PasswordField()`, which has a button that shows what's typed (hidden when JavaScript is off).
 - After 5 failed attempts for one email, or 20 from one address, sign-in pauses for up to 15 minutes.
 - Deleting an account, or recreating it with a new password, ends its sessions.
 - Over plain HTTP the password isn't encrypted in transit. Keep the site on `localhost`, or put it behind HTTPS.

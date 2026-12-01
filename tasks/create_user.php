@@ -6,8 +6,9 @@ declare(strict_types=1);
  *
  *   php tasks/create_user.php
  *
- * It asks for the email address and password. The password isn't shown while you type, and
- * is deliberately not accepted as an argument, where shell history would keep it.
+ * It asks for the email address and a first password to give the person. The password isn't shown
+ * while you type, and is deliberately not accepted as an argument, where shell history would keep
+ * it. The account is marked "reset_password": they must choose their own password at first sign-in.
  * Piped input works too: one line each for email, password and password again.
  */
 
@@ -126,10 +127,12 @@ try {
         Fail('The passwords do not match. Nothing was created.');
     }
 
-    $account = UserAccount::Create($email, $password);
+    // the person chooses their own password when they first sign in
+    $account = UserAccount::Create($email, $password, mustChangePassword: true);
 } catch (RuntimeException|InvalidArgumentException $e) {
     Fail($e->getMessage());
 }
 
 echo 'Created the account for ' . $account->Email . PHP_EOL;
+echo 'They must choose a new password when they first sign in.' . PHP_EOL;
 echo UserAccount::FileFor($account->Email) . PHP_EOL;

@@ -11,7 +11,9 @@ use SensitiveParameter;
 
 /**
  * A user account, stored as one JSON file in DATA_FOLDER/users.
- * Accounts are created only from the command line: php tasks/create_user.php
+ * Accounts are created only from the command line (php tasks/create_user.php), which sets
+ * "reset_password": the person must choose their own password when they first sign in. People
+ * can change their password later on the web (ChangePassword()).
  */
 final readonly class UserAccount
 {
@@ -24,7 +26,9 @@ final readonly class UserAccount
     private function __construct(
         public string $Email,
         public string $PasswordHash,
-        public string $CreatedAt
+        public string $CreatedAt,
+        /** true until the person has chosen a password of their own */
+        public bool   $MustChangePassword = false
     )
     {
     }
@@ -70,7 +74,8 @@ final readonly class UserAccount
             throw new RuntimeException('The account file is damaged: ' . $file);
         }
 
-        return new self($data['email'], $data['password_hash'], $data['created_at']);
+        // accounts made before the flag existed don't have it, and aren't made to change anything
+        return new self($data['email'], $data['password_hash'], $data['created_at'], ($data['reset_password'] ?? false) === true);
     }
 
     /** The account whose email hashes to this (the name of its file and folders), or null */
@@ -89,20 +94,23 @@ final readonly class UserAccount
     /**
      * Never overwrites an existing account.
      *
+     * @param bool $mustChangePassword the person has to choose a new password when they sign in
+     *                                 (set by the command line tool, which makes the first one)
      * @throws InvalidArgumentException for a bad email or password
      * @throws RuntimeException when the account exists or can't be saved
      */
-    public static function Create(string $email, #[SensitiveParameter] string $password): self
+    public static function Create(string $email, #[SensitiveParameter] string $password, bool $mustChangePassword = false): self
     {
         if ($problem = self::EmailProblem($email) ?? self::PasswordProblem($password)) {
             throw new InvalidArgumentException($problem);
         }
 
-        $account = new self(self::NormalizeEmail($email), Security::HashPassword($password), gmdate('c'));
+        $account = new self(self::NormalizeEmail($email), Security::HashPassword($password), gmdate('c'), $mustChangePassword);
         $json = json_encode([
-            'email'         => $account->Email,
-            'password_hash' => $account->PasswordHash,
-            'created_at'    => $account->CreatedAt,
+            'email'          => $account->Email,
+            'password_hash'  => $account->PasswordHash,
+            'created_at'     => $account->CreatedAt,
+            'reset_password' => $account->MustChangePassword,
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 
         $file = self::FileFor($account->Email);
@@ -144,8 +152,61 @@ final readonly class UserAccount
         return $account->CheckPassword($password) ? $account : null;
     }
 
-    public function CheckPassword(#[SensitiveParameter] string $password): bool
+    /**
+     * Gives an existing account a new password and clears "reset_password". The new hash makes
+     * every session that was signed in with the old password stop working (see CurrentUser).
+     * The caller has already checked the old password.
+     *
+     * @throws InvalidArgumentException for a password that isn't allowed
+     * @throws RuntimeException when there's no such account or it can't be saved
+     */
+    public static function ChangePassword(string $email, #[SensitiveParameter] string $newPassword): self
     {
+        if ($problem = self::PasswordProblem($newPassword)) {
+            throw new InvalidArgumentException($problem);
+        }
+
+        $file = self::FileFor($email);
+        // one change at a time: a second request waits, then works from what the first one saved
+        $lock = fopen(dirname($file) . '/.lock', 'c');
+        if ($lock === false || !flock($lock, LOCK_EX)) {
+            throw new RuntimeException('Could not lock the accounts folder.');
+        }
+        try {
+            $data = is_file($file) ? json_decode((string)file_get_contents($file), true) : null;
+            if (!is_array($data) || !isset($data['email'], $data['password_hash'], $data['created_at'])) {
+                throw new RuntimeException('There is no account to change: ' . self::NormalizeEmail($email));
+            }
+
+            // anything else stored in the file is kept
+            $data['password_hash'] = Security::HashPassword($newPassword);
+            $data['reset_password'] = false;
+            $data['password_changed_at'] = gmdate('c');
+            $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n";
+
+            // written aside and renamed, so a failure can't leave half an account file. A reader
+            // holding the file open can make a rename fail for a moment, so it is retried.
+            $temp = $file . '.' . bin2hex(random_bytes(6)) . '.tmp';
+            if (@file_put_contents($temp, $json) !== strlen($json)) {
+                @unlink($temp);
+                throw new RuntimeException('Could not save the new password.');
+            }
+            for ($try = 0; !@rename($temp, $file); $try++) {
+                if ($try >= 20) {
+                    @unlink($temp);
+                    throw new RuntimeException('Could not save the new password.');
+                }
+                usleep(50000);
+            }
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+
+        return self::Find($email) ?? throw new RuntimeException('The account disappeared while saving.');
+    }
+
+    public function CheckPassword(#[SensitiveParameter] string $password): bool    {
         return Security::VerifyPassword($password, $this->PasswordHash);
     }
 

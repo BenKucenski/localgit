@@ -2,27 +2,34 @@
 declare(strict_types=1);
 namespace pages\home;
 
+use common\web\Form;
+use common\web\Html;
 use QuickDRY\Web\Csrf;
 
 ?>
-<div class="card narrow">
-    <h1>Sign in</h1>
+<div class="auth-wrap">
+    <div class="auth-box">
+        <div class="auth-title">localgit</div>
+        <div class="card auth-card">
+            <h1>Sign in</h1>
 
-    <?php if (home::$Error) { ?>
-        <p class="error" role="alert"><?= htmlspecialchars(home::$Error) ?></p>
-    <?php } ?>
+            <?php if (home::$Error) { ?>
+                <p class="error" role="alert"><?= Html::E(home::$Error) ?></p>
+            <?php } ?>
 
-    <form method="post" action="/home">
-        <?= Csrf::HiddenInput() ?>
+            <form method="post" action="/home">
+                <?= Csrf::HiddenInput() ?>
 
-        <label for="email">Email</label>
-        <input type="email" id="email" name="email" autocomplete="username" required maxlength="254"
-               value="<?= htmlspecialchars(home::$Email) ?>" <?= home::$Email === '' ? 'autofocus' : '' ?>>
+                <div class="mb-3">
+                    <label for="email" class="form-label">Email address</label>
+                    <input type="email" class="form-control" id="email" name="email" autocomplete="username" required maxlength="254"
+                           autocapitalize="off" spellcheck="false" value="<?= Html::E(home::$Email) ?>" <?= home::$Email === '' ? 'autofocus' : '' ?>>
+                </div>
 
-        <label for="password">Password</label>
-        <input type="password" id="password" name="password" autocomplete="current-password" required
-               <?= home::$Email === '' ? '' : 'autofocus' ?>>
+                <?= Form::PasswordField('password', 'password', 'Password', 'current-password', null, home::$Email !== '') ?>
 
-        <button type="submit">Sign in</button>
-    </form>
+                <button type="submit" class="btn btn-block">Sign in</button>
+            </form>
+        </div>
+    </div>
 </div>
