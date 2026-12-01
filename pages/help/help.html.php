@@ -16,25 +16,24 @@ $q = static fn(string $value) => Html::E(help::Quote($value));
     <h2>Contents</h2>
     <ul>
         <li><a href="#using-ssh">Using SSH to clone, pull and push</a></li>
-        <?php if ($setup) { ?>
-            <li><a href="#server-setup">Setting up the SSH server on Windows</a></li>
-            <li><a href="#network">Allowing other computers to connect</a></li>
-            <li><a href="#git-password">Changing the git account's password</a></li>
-            <li><a href="#troubleshooting">Troubleshooting</a></li>
-            <li><a href="#remove">Turning SSH off and removing it</a></li>
-        <?php } ?>
+        <li><a href="#server-setup">Setting up the SSH server on Windows</a></li>
+        <li><a href="#network">Allowing other computers to connect</a></li>
+        <li><a href="#git-password">Changing the git account's password</a></li>
+        <li><a href="#troubleshooting">Troubleshooting</a></li>
+        <li><a href="#remove">Turning SSH off and removing it</a></li>
     </ul>
 </div>
 
 <div class="card guide" id="using-ssh">
     <h2>Using SSH to clone, pull and push</h2>
     <?php if (!$enabled) { ?>
-        <p class="error">SSH isn't turned on yet<?= $setup ? ': follow the server setup below.' : '. Ask whoever runs this server.' ?></p>
+        <p class="error">SSH isn't turned on yet. Ask whoever runs this server, who can follow the
+            <a href="#server-setup">server setup directions</a> below.</p>
     <?php } ?>
 
     <h3>1. Create a key and add it</h3>
     <p>Follow the directions on the <a href="/keys">SSH keys</a> page.
-        <?php if ($setup) { ?>New and deleted keys reach the SSH server within about a minute; a deleted key stops working immediately.<?php } else { ?>A new key can take a minute to start working.<?php } ?></p>
+        A new key can take about a minute to start working. A deleted key stops working immediately.</p>
 
     <h3>2. Test the connection</h3>
     <pre><?= Html::E(SshSettings::TestCommand()) ?></pre>
@@ -49,12 +48,6 @@ $q = static fn(string $value) => Html::E(help::Quote($value));
         pushing doesn't create them.</p>
 </div>
 
-<?php if (!$setup) { ?>
-    <p class="hint">The server setup directions are hidden. Whoever runs this server can show them by setting
-        <code>SHOW_LOCAL_DETAILS</code> to <code>true</code> in <code>env.php</code> and browsing directly from that computer.
-        Never turn it on while the site can be reached through a tunnel or proxy.</p>
-    <?php return;
-} ?>
 
 <div class="card guide" id="server-setup">
     <h2>Setting up the SSH server on Windows</h2>
@@ -69,6 +62,14 @@ $q = static fn(string $value) => Html::E(help::Quote($value));
     </ul>
     <?php if (SshSettings::User() !== 'git') { ?>
         <p class="error">These steps create an account called "git". Your SSH_USER setting differs: use your name wherever the commands say git.</p>
+    <?php } ?>
+
+    <?php if (!help::$RealValues) { ?>
+        <p class="error">The folders and names in these directions are <strong>placeholders</strong>, because this page doesn't
+            reveal this server's real ones. Replace each with the real value wherever you see one
+            (<code>C:\path\to\...</code> or <code>your-application-pool-name</code>). To have the real values filled in instead,
+            set <code>SHOW_LOCAL_DETAILS</code> to <code>true</code> in <code>env.local.php</code> and open this page directly on
+            the server computer, not through a tunnel or proxy. Turn it off again afterwards.</p>
     <?php } ?>
 
     <h3>Step 1. Open PowerShell as administrator</h3>
@@ -152,11 +153,16 @@ icacls "$data\users" /grant "${pool}:(OI)(CI)RX"</pre>
         can run them, such as C:\Program Files.</p>
 
     <h3>Step 5. Turn SSH on in localgit</h3>
-    <p>Add these lines to <code>env.php</code> in the app folder. If a line with the same name is already there, change it instead.</p>
+    <p>Add these lines to <code>env.local.php</code> in the app folder, the file for settings that belong to this server and
+        aren't kept in Git. Create it if it doesn't exist. For <code>SSH_HOST</code>, use the name people connect to: the
+        server's name on your network, or the address you give out for SSH. Leave out any line that stays at its
+        default (<code>SSH_USER</code>, <code>SSH_PORT</code>, <code>SSH_FOLDER</code>).</p>
     <pre>const SSH_HOST = 'localhost';
 const SSH_USER = 'git';
 const SSH_PORT = 22;
 const SSH_FOLDER = <?= $q(str_replace('\\', '/', $setup['ssh'])) ?>;</pre>
+    <p class="hint">Use <code>const</code> only in <code>env.local.php</code>. <code>env.php</code> defines these settings only when
+        they aren't already set, so a value set in <code>env.local.php</code> wins.</p>
 
     <h3>Step 6. Configure the SSH server</h3>
     <p>Start it once so Windows creates its settings file and server keys, then stop it:</p>

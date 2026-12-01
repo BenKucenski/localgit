@@ -10,17 +10,20 @@ const SESSION_NAME = 'localgit';
 // e.g. 'C:/inetpub/myapp-data' or '/var/lib/myapp'
 // const DATA_FOLDER = 'C:/web/data/data_git';
 
+// Settings that belong to this server, and anything secret. Not kept in Git: copy
+// env.local.php.example to env.local.php. The settings below can be overridden there, because
+// they are only defined if env.local.php hasn't already.
 require_once 'env.local.php';
 
 // Shows PHP's error details to whoever is browsing. Keep it 0 if anyone else can reach the site.
-const SHOW_ERRORS = 0;
+defined('SHOW_ERRORS') || define('SHOW_ERRORS', 0);
 // QuickDRY's logger reads this whenever SHOW_ERRORS is 0, and crashes if it isn't defined.
-const SHOW_NOTICES = 0;
+defined('SHOW_NOTICES') || define('SHOW_NOTICES', 0);
 
 // true shows folder paths, your account name and the SSH server setup steps, to browsers
 // connecting directly from this computer. Keep it false on a site reachable through a
 // tunnel or proxy.
-const SHOW_LOCAL_DETAILS = false;
+defined('SHOW_LOCAL_DETAILS') || define('SHOW_LOCAL_DETAILS', false);
 
 // REQUIRED: QuickDRY reads this whenever it fills a strongType object
 // (query results, API replies). true stops with an error that lists any
@@ -40,11 +43,11 @@ const URL_SECRET_KEY = null;
 
 const WKHTMLTOPDF = 'path to wkhtmltopdf';
 // Full path to git.exe. Leave empty to find Git for Windows automatically.
-const GIT_BINARY = '';
+defined('GIT_BINARY') || define('GIT_BINARY', '');
 
 // SSH access (see the Help page). Leave SSH_HOST empty until the SSH server is set up;
 // after that it's the name people connect to, such as 'localhost'.
-const SSH_HOST = '';
-const SSH_USER = 'git';
-const SSH_PORT = 22;
-const SSH_FOLDER = 'C:/ProgramData/localgit-ssh';
+defined('SSH_HOST') || define('SSH_HOST', '');
+defined('SSH_USER') || define('SSH_USER', 'git');
+defined('SSH_PORT') || define('SSH_PORT', 22);
+defined('SSH_FOLDER') || define('SSH_FOLDER', 'C:/ProgramData/localgit-ssh');

@@ -14,7 +14,9 @@ php -S localhost:8000 -t public public/index.php
 
 The website is the **`public/`** folder only: point IIS or Apache at it. (`index.php` in the project folder only keeps a site that still points there working.)
 
-`DATA_FOLDER` in `env.php` must be an existing, writable folder outside the project.
+Settings that belong to one server, and anything secret, go in `env.local.php`, which Git ignores. Copy `env.local.php.example` to start. `env.php` loads it first and defines its own defaults only for settings that aren't already set, so `env.local.php` can override `SSH_HOST`, `SHOW_LOCAL_DETAILS` and the other optional ones.
+
+`DATA_FOLDER` (in `env.local.php`) must be an existing, writable folder outside the project.
 `git.exe` is found automatically; set `GIT_BINARY` to override.
 
 ## Putting it on the internet
@@ -59,7 +61,7 @@ The home page (`/home`) is the sign-in form; signing in goes to `/dashboard`.
 
 ## SSH access
 
-The **Help** page (`/help`) walks through setting up Windows' OpenSSH server and connecting to it. Server setup steps appear only with `SHOW_LOCAL_DETAILS` (see above), with the real folders filled in. SSH is off until `SSH_HOST` is set in `env.php`.
+The **Help** page (`/help`) walks through setting up Windows' OpenSSH server and connecting to it. The server setup steps are visible to every signed-in user, with placeholders for this server's folders and account names. With `SHOW_LOCAL_DETAILS` (see above) and a direct request from the server computer, the real values are filled in. SSH settings such as `SSH_HOST` go in `env.local.php`. SSH is off until `SSH_HOST` is set in `env.php`.
 
 - Everyone connects as one limited account (`git`). Each line of `authorized_keys` is `restrict` plus a forced command, `tasks/git_shell.php <user hash> <key id>`, which allows only `git-upload-pack` and `git-receive-pack` on that user's repositories, opened through `UserWorkspace`. It checks on every connection that the key and account still exist.
 - `tasks/sync_ssh_keys.php` writes `authorized_keys`; a scheduled task runs it as the `git` account every minute.
