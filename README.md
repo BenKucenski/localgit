@@ -67,6 +67,7 @@ The **Help** page (`/help`) walks through setting up Windows' OpenSSH server and
 - `tasks/sync_ssh_keys.php` writes `authorized_keys`; a scheduled task runs it as the `git` account every minute.
 - The shell trusts just the requested repository (`safe.directory`), because the web server's account owns it.
 - Connections are logged to `DATA_FOLDER/logs/ssh.log`.
+- To reach SSH from outside without router changes, use a Cloudflare Tunnel: add an SSH route to the tunnel (service `ssh://localhost:22`), set `SSH_HOST` to its address and `SSH_CLOUDFLARE = true` in `env.local.php`, and have users install `cloudflared` and add a `ProxyCommand` to their SSH config. The Help page has the steps. The SSH server keeps listening only on this computer.
 - Repositories keep their own `core.autocrlf`, so the two accounts agree on line endings.
 - If the first push uses a branch other than `main`, the repository switches to it.
 

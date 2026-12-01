@@ -51,3 +51,5 @@ defined('SSH_HOST') || define('SSH_HOST', '');
 defined('SSH_USER') || define('SSH_USER', 'git');
 defined('SSH_PORT') || define('SSH_PORT', 22);
 defined('SSH_FOLDER') || define('SSH_FOLDER', 'C:/ProgramData/localgit-ssh');
+// true when SSH is reached through a Cloudflare Tunnel (see the Help page)
+defined('SSH_CLOUDFLARE') || define('SSH_CLOUDFLARE', false);

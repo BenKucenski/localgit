@@ -146,7 +146,11 @@ use QuickDRY\Web\Csrf;
     <p class="hint">This setting applies to all your repositories in TortoiseGit. If others use PuTTY keys, they'll stop
         working unless you also set up keys for them with ordinary SSH. If your command line uses Windows' SSH program and the
         path above doesn't work, try <code>C:\Windows\System32\OpenSSH\ssh.exe</code>.</p>
-
+    <?php if (SshSettings::ViaCloudflare()) { ?>
+        <p class="error">This server is reached through a Cloudflare Tunnel, so TortoiseGit has to use <strong>option B</strong>
+            with <code>C:\Windows\System32\OpenSSH\ssh.exe</code>, which reads your SSH config file. Install cloudflared and add the
+            config entry first: see <a href="/help#cloudflare-client">Help</a>. TortoiseGitPlink can't do this.</p>
+    <?php } ?>
     <h3>Clone with TortoiseGit</h3>
     <?php if (!SshSettings::Enabled()) { ?>
         <p class="error">SSH isn't turned on yet, so cloning over SSH won't work until it is. See <a href="/help">Help</a>.</p>

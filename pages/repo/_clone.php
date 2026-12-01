@@ -23,7 +23,11 @@ $argument = $ssh ?? '"' . $folder . '"';
         <?php } else { ?>
             <?php if ($ssh !== null) { ?>
                 <p>These commands connect over SSH, using your key. First <a href="/keys">add your SSH key</a>;
-                    <a href="/help#using-ssh">Help</a> shows how to test it.</p>
+                    <a href="/help#using-ssh">Help</a> shows how to test it.
+                    <?php if (SshSettings::ViaCloudflare()) { ?>
+                        This server is reached through a Cloudflare Tunnel, so you also need <code>cloudflared</code> installed:
+                        <a href="/help#cloudflare-client">see Help</a>.
+                    <?php } ?></p>
             <?php } else { ?>
                 <p>These commands work in PowerShell or Git Bash <strong>on the computer that runs localgit</strong>.
                     Cloning from another computer isn't available until <a href="/help">SSH is set up</a>.</p>

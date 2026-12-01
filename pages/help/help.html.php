@@ -8,7 +8,9 @@ use common\web\Html;
 $setup = help::$Setup;
 $enabled = SshSettings::Enabled();
 $host = SshSettings::Host() ?: 'localhost';
-$q = static fn(string $value) => Html::E(help::Quote($value));
+$viaCloudflare = SshSettings::ViaCloudflare();
+// the address to give users: the one already set, else a suggestion based on this website's own address
+$sshAddress = SshSettings::Enabled() && $viaCloudflare ? SshSettings::Host() : SshSettings::SuggestedPublicHost((string)($_SERVER['HTTP_HOST'] ?? ''));$q = static fn(string $value) => Html::E(help::Quote($value));
 ?>
 <h1>Help</h1>
 
@@ -17,6 +19,7 @@ $q = static fn(string $value) => Html::E(help::Quote($value));
     <ul>
         <li><a href="#using-ssh">Using SSH to clone, pull and push</a></li>
         <li><a href="#server-setup">Setting up the SSH server on Windows</a></li>
+        <li><a href="#cloudflare">Reaching SSH through a Cloudflare Tunnel</a></li>
         <li><a href="#network">Allowing other computers to connect</a></li>
         <li><a href="#git-password">Changing the git account's password</a></li>
         <li><a href="#troubleshooting">Troubleshooting</a></li>
@@ -29,6 +32,11 @@ $q = static fn(string $value) => Html::E(help::Quote($value));
     <?php if (!$enabled) { ?>
         <p class="error">SSH isn't turned on yet. Ask whoever runs this server, who can follow the
             <a href="#server-setup">server setup directions</a> below.</p>
+    <?php } ?>
+    <?php if ($viaCloudflare) { ?>
+        <p class="notice">This server's SSH is reached through a Cloudflare Tunnel. <strong>Before step 1</strong>, install
+            Cloudflare's <code>cloudflared</code> tool and add the SSH config entry in
+            <a href="#cloudflare-client">Cloudflare Tunnel, for everyone connecting</a>.</p>
     <?php } ?>
 
     <h3>1. Create a key and add it</h3>
@@ -285,10 +293,98 @@ Get-Content "$ssh\authorized_keys"</pre>
     <p>When that greets you, <a href="#using-ssh">clone a repository</a>. Make a commit and push it to check both directions.</p>
 </div>
 
+<div class="card guide" id="cloudflare">
+    <h2>Reaching SSH through a Cloudflare Tunnel</h2>
+    <p>If this website is already published with a Cloudflare Tunnel, SSH can use the same tunnel, with <strong>no router
+        changes</strong>, and without revealing this computer's home address. The SSH server keeps accepting only connections from this
+        computer (step 6), because the tunnel's connector, <code>cloudflared</code>, connects to it locally. The cost is that
+        everyone who connects also installs <code>cloudflared</code>.</p>
+    <p>This follows Cloudflare's guide,
+        <a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/use-cases/ssh/ssh-cloudflared-authentication/">Connect to SSH with client-side cloudflared</a>.
+        Its menus change from time to time, so check it if a name below doesn't match what you see.</p>
+    <p class="hint">The tunnel's connector has to run on the same computer as the SSH server. If it runs somewhere else, use this
+        computer's address instead of <code>localhost</code> in administrator step 1, and make the SSH server listen on that address.</p>
+
+    <h3 id="cloudflare-admin">For the server administrator, step 1. Add an SSH address to the tunnel</h3>
+    <p>In the Cloudflare dashboard, open <strong>Zero Trust</strong> (also called <strong>Cloudflare One</strong>), then
+        <strong>Networks &rarr; Tunnels</strong>. Select the tunnel that serves this website and add a <strong>published
+        application route</strong> (older dashboards call it a <strong>public hostname</strong>) with these values:</p>
+    <ul>
+        <li><strong>Hostname:</strong> <code><?= Html::E($sshAddress) ?></code>. Any name works, but it must differ from the website's.
+            This is the address people will use for SSH. Cloudflare creates its DNS record.</li>
+        <li><strong>Service type:</strong> <code>SSH</code></li>
+        <li><strong>URL:</strong> <code>localhost:22</code></li>
+    </ul>
+    <p class="hint">If you manage the tunnel with a configuration file instead, the matching entry is
+        <code>hostname: <?= Html::E($sshAddress) ?></code> with <code>service: ssh://localhost:22</code>.</p>
+
+    <h3>For the server administrator, step 2. Limit who can reach it (strongly recommended)</h3>
+    <p>Without this, anyone who learns the address can reach the SSH server's login. They'd still need a registered key, but
+        it's one more thing exposed to the whole internet. In Zero Trust, open <strong>Access</strong> (or <strong>Access
+        controls</strong>) &rarr; <strong>Applications</strong>, add a <strong>self-hosted</strong> application for that same
+        hostname, and add a policy that allows only the email addresses of your users. People then sign in with Cloudflare in a
+        browser when they connect.</p>
+
+    <h3>For the server administrator, step 3. Tell localgit</h3>
+    <p>This sets <code>SSH_HOST</code> to the SSH address and turns on <code>SSH_CLOUDFLARE</code> in
+        <code>env.local.php</code>, so repository pages show the right clone address and this page tells users what to install.
+        It replaces any existing <code>const SSH_HOST</code> and <code>const SSH_CLOUDFLARE</code> lines, so change the address in
+        the first line if yours differs. Use the <code>$app</code> value from <a href="#server-setup">step 1</a>:</p>
+    <pre>$address = <?= $q($sshAddress) ?>
+
+$local = "$app\env.local.php"
+$text = [IO.File]::ReadAllText($local)
+$text = [regex]::Replace($text, '(?m)^[ \t]*const (SSH_HOST|SSH_CLOUDFLARE)\b.*\r?\n?', '')
+$text = $text.TrimEnd() + "`r`n`r`nconst SSH_HOST = '$address';`r`nconst SSH_CLOUDFLARE = true;`r`n"
+[IO.File]::WriteAllText($local, $text, (New-Object System.Text.UTF8Encoding($false)))
+Select-String -Path $local -Pattern 'SSH_'</pre>
+    <p class="hint">That file must stay plain text without a byte order mark: a stray one at the start would break every page,
+        which is why this uses .NET to write it. If you set these constants with <code>define()</code> instead of
+        <code>const</code>, edit the file by hand.</p>
+
+    <h3 id="cloudflare-client">For everyone connecting, step 1. Install cloudflared</h3>
+    <p>On the computer you'll connect from. Windows, in PowerShell:</p>
+    <pre>winget install --id Cloudflare.cloudflared</pre>
+    <p>macOS: <code>brew install cloudflared</code>. Linux: see Cloudflare's downloads for your system. Then open a <strong>new</strong>
+        terminal and check it's found:</p>
+    <pre>cloudflared --version</pre>
+
+    <h3>For everyone connecting, step 2. Add the SSH config entry</h3>
+    <p>Create the file if it doesn't exist, and open it:</p>
+    <pre>if (-not (Test-Path "$HOME\.ssh\config")) { New-Item -Force -ItemType File "$HOME\.ssh\config" | Out-Null }
+notepad "$HOME\.ssh\config"</pre>
+    <p>Add this at the end (on macOS and Linux the file is <code>~/.ssh/config</code>):</p>
+    <pre><?= Html::E(SshSettings::ClientConfig($sshAddress)) ?></pre>
+    <p class="hint">If SSH says it can't run <code>cloudflared</code>, give the full path instead:
+        <code>where.exe cloudflared</code> shows it. Put it in quotes if it contains spaces.</p>
+
+    <h3>For everyone connecting, step 3. Test it</h3>
+    <pre>ssh -T git@<?= Html::E($sshAddress) ?></pre>
+    <p>If an access policy is set up (administrator step 2), a browser window opens the first time, and again when the sign-in
+        expires, so you can sign in with Cloudflare. SSH also asks you to confirm the server's fingerprint once: compare it with the
+        one from whoever runs the server (<a href="#using-ssh">Using SSH</a>, step 2). A working key then greets you.</p>
+
+    <h3>For everyone connecting, step 4. Make Git use it</h3>
+    <p>Git for Windows comes with its own SSH program, which may not start Windows programs such as cloudflared the same way. Tell
+        Git to use the SSH program built into Windows, which reads the same config file:</p>
+    <pre>git config --global core.sshCommand "C:/Windows/System32/OpenSSH/ssh.exe"</pre>
+    <p>In TortoiseGit, use this same program as the <strong>SSH client</strong> (the "Option B" steps on the
+        <a href="/keys#tortoisegit">SSH keys</a> page), not TortoiseGitPlink, which doesn't read the SSH config file. Then clone as
+        usual:</p>
+    <pre>git clone <?= Html::E(SshSettings::User() . '@' . $sshAddress . ':RepositoryName') ?></pre>
+    <p class="hint">If Git seems to hang, a browser sign-in may be waiting behind it. Sign in ahead of time with
+        <code>cloudflared access login https://<?= Html::E($sshAddress) ?></code>, then try again.</p>
+
+    <p class="hint">What you can't see: the SSH server and <code>ssh.log</code> record every connection as coming from this
+        computer, because the tunnel connects locally. Cloudflare's own logs show where people really connected from. These
+        directions haven't been tried against a real Cloudflare account, so check them against Cloudflare's guide.</p>
+</div>
+
 <div class="card guide" id="network">
     <h2>Allowing other computers to connect</h2>
     <p class="error">Do this only after everything works on this computer. Other devices on your network will be able to try to connect.
-        Don't forward the SSH port on your router, which would open it to the whole internet.</p>
+        Don't forward the SSH port on your router, which would open it to the whole internet. To reach SSH from outside without
+        router changes, use <a href="#cloudflare">a Cloudflare Tunnel</a> instead.</p>
     <p>In an administrator PowerShell window, remove the two "this computer only" lines and restart:</p>
     <pre>$config = "$env:ProgramData\ssh\sshd_config"
 (Get-Content $config) | Where-Object { $_ -notmatch '^ListenAddress ' } | Set-Content -Encoding ascii $config
