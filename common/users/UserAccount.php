@@ -73,6 +73,19 @@ final readonly class UserAccount
         return new self($data['email'], $data['password_hash'], $data['created_at']);
     }
 
+    /** The account whose email hashes to this (the name of its file and folders), or null */
+    public static function FindByHash(string $hash): ?self
+    {
+        if (!preg_match('/^[0-9a-f]{64}\z/', $hash)) {
+            return null;
+        }
+        $file = DataFolder::Folder(self::FOLDER) . '/' . $hash . '.json';
+        $data = is_file($file) ? json_decode((string)file_get_contents($file), true) : null;
+        $account = is_array($data) && is_string($data['email'] ?? null) ? self::Find($data['email']) : null;
+
+        return $account && hash('sha256', self::NormalizeEmail($account->Email)) === $hash ? $account : null;
+    }
+
     /**
      * Never overwrites an existing account.
      *

@@ -65,6 +65,10 @@ abstract class RepoPage extends BasePage
             self::$Browser = new RepoBrowser($repo, new JsonCache(UserWorkspace::HashFor(CurrentUser::ID()) . '/' . strtolower(self::$Name)));
 
             $branches = $repo->Branches();
+            // branches exist but none is checked out: a push straight into the folder used another name
+            if ($branches && !array_filter($branches, static fn($b) => $b->IsCurrent) && $workspace->AdoptBranch($repo)) {
+                $branches = $repo->Branches();
+            }
             self::$BranchNames = array_column($branches, 'Name');
             self::$TagNames = array_column($repo->Tags(), 'Name');
 

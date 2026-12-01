@@ -15,6 +15,7 @@ use QuickDRY\Web\Csrf;
         <strong>localgit</strong>
         <a href="/dashboard">Dashboard</a>
         <a href="/keys">SSH keys</a>
+        <a href="/help">Help</a>
     </nav>
     <form method="post" action="/signout">
         <?= Csrf::HiddenInput() ?>

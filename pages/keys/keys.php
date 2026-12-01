@@ -73,8 +73,9 @@ class keys extends BasePage
         } catch (InvalidArgumentException $e) {
             // a pasted private key must not be kept, not even to refill the form
             $text = $field('public_key');
-            Session::Set('key_title', mb_substr($field('title'), 0, SshKeyStore::TITLE_MAX_LENGTH));
-            Session::Set('key_text', str_contains($text, 'PRIVATE KEY') || strlen($text) > SshPublicKey::MAX_INPUT_BYTES ? '' : $text);
+            $title = $field('title');
+            Session::Set('key_title', SshPublicKey::LooksPrivate($title) ? '' : mb_substr($title, 0, SshKeyStore::TITLE_MAX_LENGTH));
+            Session::Set('key_text', SshPublicKey::LooksPrivate($text) || strlen($text) > SshPublicKey::MAX_INPUT_BYTES ? '' : $text);
             self::Fail($e->getMessage());
         } catch (RuntimeException $e) {
             error_log($e->getMessage());

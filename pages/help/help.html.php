@@ -1,0 +1,372 @@
+<?php
+declare(strict_types=1);
+namespace pages\help;
+
+use common\ssh\SshSettings;
+use common\web\Html;
+
+$setup = help::$Setup;
+$enabled = SshSettings::Enabled();
+$host = SshSettings::Host() ?: 'localhost';
+$q = static fn(string $value) => Html::E(help::Quote($value));
+?>
+<h1>Help</h1>
+
+<div class="card guide">
+    <h2>Contents</h2>
+    <ul>
+        <li><a href="#using-ssh">Using SSH to clone, pull and push</a></li>
+        <?php if ($setup) { ?>
+            <li><a href="#server-setup">Setting up the SSH server on Windows</a></li>
+            <li><a href="#network">Allowing other computers to connect</a></li>
+            <li><a href="#git-password">Changing the git account's password</a></li>
+            <li><a href="#troubleshooting">Troubleshooting</a></li>
+            <li><a href="#remove">Turning SSH off and removing it</a></li>
+        <?php } ?>
+    </ul>
+</div>
+
+<div class="card guide" id="using-ssh">
+    <h2>Using SSH to clone, pull and push</h2>
+    <?php if (!$enabled) { ?>
+        <p class="error">SSH isn't turned on yet<?= $setup ? ': follow the server setup below.' : '. Ask whoever runs this server.' ?></p>
+    <?php } ?>
+
+    <h3>1. Create a key and add it</h3>
+    <p>Follow the directions on the <a href="/keys">SSH keys</a> page.
+        <?php if ($setup) { ?>New and deleted keys reach the SSH server within about a minute; a deleted key stops working immediately.<?php } else { ?>A new key can take a minute to start working.<?php } ?></p>
+
+    <h3>2. Test the connection</h3>
+    <pre><?= Html::E(SshSettings::TestCommand()) ?></pre>
+    <p>The first time, SSH shows the server's fingerprint and asks whether to continue. Compare it with the one from whoever
+        runs the server, and answer <code>yes</code> only if they match. A working key answers
+        <code>Hi &lt;your email&gt;! Your key works.</code></p>
+
+    <h3>3. Clone a repository</h3>
+    <pre>git clone <?= Html::E($enabled ? SshSettings::CloneUrl('RepositoryName') : SshSettings::User() . '@' . $host . ':RepositoryName') ?></pre>
+    <p>Each repository's page has its exact address. You can only reach your own repositories. After cloning, use
+        <code>git pull</code> and <code>git push</code> as usual. Create new repositories on the <a href="/dashboard">dashboard</a>;
+        pushing doesn't create them.</p>
+</div>
+
+<?php if (!$setup) { ?>
+    <p class="hint">The server setup directions are shown only in a browser on the computer that runs localgit.</p>
+    <?php return;
+} ?>
+
+<div class="card guide" id="server-setup">
+    <h2>Setting up the SSH server on Windows</h2>
+    <p>This sets up Windows' own OpenSSH server so that, at first, only this computer can connect. Get that working before
+        <a href="#network">allowing other computers</a>. These steps <strong>change this computer's security settings</strong>:
+        they install a service, add a Windows account and change folder permissions. Read each step before running it.</p>
+    <p>How it fits together:</p>
+    <ul>
+        <li>Everyone connects as one limited Windows account, <code><?= Html::E(SshSettings::User()) ?></code>. Their key says who they are.</li>
+        <li>A key can't open a command prompt. It can only run <code>tasks/git_shell.php</code>, which allows clone, fetch, pull and push on its owner's repositories.</li>
+        <li>A scheduled task, running as that account, copies the saved keys into the SSH server's key list every minute.</li>
+    </ul>
+    <?php if (SshSettings::User() !== 'git') { ?>
+        <p class="error">These steps create an account called "git". Your SSH_USER setting differs: use your name wherever the commands say git.</p>
+    <?php } ?>
+
+    <h3>Step 1. Open PowerShell as administrator</h3>
+    <p>Right-click <strong>Start</strong> and choose <strong>Terminal (Admin)</strong>. Use a Windows PowerShell tab. Then set these
+        values, which the later steps use. <strong>If you close the window, run this block again.</strong></p>
+    <pre>$app  = <?= $q($setup['app']) ?>
+
+$data = <?= $q($setup['data']) ?>
+
+$php  = <?= $q($setup['php']) ?>
+
+$ssh  = <?= $q($setup['ssh']) ?>
+
+$me   = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name<?php if ($setup['appPool'] !== null) { ?>
+
+$pool = <?= $q($setup['appPool']) ?><?php } ?></pre>
+    <p><code>$me</code> is your own account, the one running this window.
+        <?php if ($setup['appPool'] !== null) { ?>
+            <code>$pool</code> is the account IIS runs this website as. <strong>It needs its own permissions in step 4</strong>,
+            or the website stops loading.
+        <?php } else { ?>
+            This page isn't being served by IIS. If you use IIS, open this page through IIS before continuing, so that it shows
+            the extra commands IIS needs. Without them IIS can't read the website after step 4.
+        <?php } ?></p>
+
+    <h3>Step 2. Install the OpenSSH server</h3>
+    <pre>Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0</pre>
+    <p>Installing can add a firewall rule that lets other computers connect. Turn it off for now:</p>
+    <pre>Disable-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -ErrorAction SilentlyContinue</pre>
+
+    <h3>Step 3. Create the git account</h3>
+    <p>Choose a long, random password and keep it in your password manager. You'll type it again in step 7.
+        Nobody uses it to connect over SSH.</p>
+    <pre>$password = Read-Host -AsSecureString 'Password for the new git account'
+New-LocalUser -Name 'git' -Password $password -PasswordNeverExpires -UserMayNotChangePassword -Description 'localgit SSH'
+Add-LocalGroupMember -SID 'S-1-5-32-545' -Member 'git'</pre>
+    <p>That adds it to the ordinary <strong>Users</strong> group. Never make it an administrator. If PowerShell says an account
+        called git already exists, stop and find out what uses it before going on.</p>
+
+    <h3>Step 4. Restrict the folders</h3>
+    <p class="error">Don't skip this. Folders created directly under C:\ can usually be changed by every account on the computer.
+        Without this step, the git account (or any other account) could change the code that the website runs.</p>
+    <p>First save the current permissions, so you can look back at them:</p>
+    <pre>icacls $app /save "$env:USERPROFILE\localgit-permissions-app.txt" /t /q
+icacls $data /save "$env:USERPROFILE\localgit-permissions-data.txt" /t /q</pre>
+    <p>Each command may say <strong>"Successfully processed 0 files"</strong> even though it saved the permissions.
+        Check the files instead. Both should have been written just now, with a size above zero:</p>
+    <pre>Get-Item "$env:USERPROFILE\localgit-permissions-*.txt" | Select-Object Name, Length, LastWriteTime</pre>
+    <p>Create the folders:</p>
+    <pre>New-Item -ItemType Directory -Force -Path "$data\users", "$data\keys", "$data\logs", "$data\tmp", $ssh | Out-Null</pre>
+    <p>Give access to Windows itself, administrators, the website's account and git, and to no one else.
+        (<code>*S-1-5-18</code> is SYSTEM and <code>*S-1-5-32-544</code> is Administrators.)</p>
+    <pre># the app: git may only read it
+icacls $app /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "${me}:(OI)(CI)F" 'git:(OI)(CI)RX'
+# the data: git must change repositories when someone pushes
+icacls $data /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "${me}:(OI)(CI)F" 'git:(OI)(CI)M'
+# accounts and keys: git may only read them
+icacls "$data\users" /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "${me}:(OI)(CI)F" 'git:(OI)(CI)RX'
+icacls "$data\keys" /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "${me}:(OI)(CI)F" 'git:(OI)(CI)RX'
+# the SSH server's key list: only git writes it
+icacls $ssh /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' 'git:(OI)(CI)M'</pre>
+    <?php if ($setup['appPool'] !== null) { ?>
+        <h3 id="iis-access">Step 4, for IIS: give the website its access back</h3>
+        <p>Run these right away. The website may read the app but not change it, may change the data it creates, and may only
+            read the accounts, which are created from the command line.</p>
+        <pre># IIS: read the app
+icacls $app /grant "${pool}:(OI)(CI)RX"
+# IIS: repositories, cache, logs and keys
+icacls $data /grant "${pool}:(OI)(CI)M"
+icacls "$data\keys" /grant "${pool}:(OI)(CI)M"
+# IIS: accounts, read only
+icacls "$data\users" /grant "${pool}:(OI)(CI)RX"</pre>
+        <p>Then reload a page of the website. If IIS shows error <code>401.3</code>, its anonymous visitors use the separate
+            <code>IUSR</code> account: in IIS Manager, open the site's <strong>Authentication</strong>, edit
+            <strong>Anonymous Authentication</strong>, and choose <strong>Application pool identity</strong>.</p>
+    <?php } ?>
+    <p>Check the result. You shouldn't see <strong>Authenticated Users</strong> or <strong>Everyone</strong>:</p>
+    <pre>icacls $app; icacls $data; icacls "$data\users"; icacls $ssh</pre>
+    <p class="hint">Permissions that were added to a folder by hand aren't removed by these commands. If any other account is listed,
+        remove it with <code>icacls &lt;folder&gt; /remove &lt;account&gt;</code>. PHP and Git must be installed where ordinary users
+        can run them, such as C:\Program Files.</p>
+
+    <h3>Step 5. Turn SSH on in localgit</h3>
+    <p>Add these lines to <code>env.php</code> in the app folder. If a line with the same name is already there, change it instead.</p>
+    <pre>const SSH_HOST = 'localhost';
+const SSH_USER = 'git';
+const SSH_PORT = 22;
+const SSH_FOLDER = <?= $q(str_replace('\\', '/', $setup['ssh'])) ?>;</pre>
+
+    <h3>Step 6. Configure the SSH server</h3>
+    <p>Start it once so Windows creates its settings file and server keys, then stop it:</p>
+    <pre>Start-Service sshd
+Stop-Service sshd
+Copy-Item "$env:ProgramData\ssh\sshd_config" "$env:ProgramData\ssh\sshd_config.before-localgit"</pre>
+    <p class="hint">If you already used this SSH server for something else, stop here: the next command replaces its settings, and
+        only the git account will be able to sign in.</p>
+    <p>Replace the settings. Copy and run the whole block:</p>
+    <pre>@"
+# localgit. The original file is sshd_config.before-localgit.
+Port <?= SshSettings::Port() ?>
+
+# this computer only, for now
+ListenAddress 127.0.0.1
+ListenAddress ::1
+
+# keys only, and only the git account
+AllowUsers git
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+AuthorizedKeysFile $($ssh -replace '\\','/')/authorized_keys
+
+AllowTcpForwarding no
+AllowAgentForwarding no
+PermitTTY no
+"@ | Set-Content -Encoding ascii "$env:ProgramData\ssh\sshd_config"</pre>
+    <p>Check the settings. No output means they're valid:</p>
+    <pre>&amp; "$env:SystemRoot\System32\OpenSSH\sshd.exe" -t</pre>
+    <p>Then start it, and have it start with Windows:</p>
+    <pre>Set-Service sshd -StartupType Automatic
+Start-Service sshd</pre>
+    <p>Confirm it's listening only on this computer. The only addresses should be <code>127.0.0.1</code> and <code>::1</code>:</p>
+    <pre>Get-NetTCPConnection -LocalPort <?= SshSettings::Port() ?> -State Listen | Select-Object LocalAddress, LocalPort</pre>
+
+    <h3>Step 7. Create the key sync task</h3>
+    <p><strong>First, allow the git account to run background tasks.</strong> A new account may lack the Windows right
+        "Log on as a batch job", and then the task never runs. Windows Home has no settings screen for it, so these commands add
+        it using Windows' own security functions. They give this one right to this one account and change nothing else.
+        It doesn't make git an administrator. In your administrator window, paste this whole block, which only defines the helper:</p>
+    <pre>$code = @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+
+public static class LocalGitRight {
+    [StructLayout(LayoutKind.Sequential)]
+    struct UnicodeString { public ushort Length; public ushort MaximumLength; public IntPtr Buffer; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct ObjectAttributes { public int Length; public IntPtr RootDirectory; public IntPtr ObjectName; public int Attributes; public IntPtr SecurityDescriptor; public IntPtr SecurityQualityOfService; }
+
+    [DllImport("advapi32.dll")] static extern uint LsaOpenPolicy(IntPtr system, ref ObjectAttributes attributes, int access, out IntPtr policy);
+    [DllImport("advapi32.dll")] static extern uint LsaAddAccountRights(IntPtr policy, byte[] sid, UnicodeString[] rights, int count);
+    [DllImport("advapi32.dll")] static extern int LsaNtStatusToWinError(uint status);
+    [DllImport("advapi32.dll")] static extern uint LsaClose(IntPtr policy);
+
+    static void Check(uint status) {
+        if (status != 0) { throw new Win32Exception(LsaNtStatusToWinError(status)); }
+    }
+
+    public static void AllowBatchLogon(SecurityIdentifier account) {
+        byte[] sid = new byte[account.BinaryLength];
+        account.GetBinaryForm(sid, 0);
+        ObjectAttributes attributes = new ObjectAttributes();
+        IntPtr policy;
+        // 0x800: look up accounts. 0x10: create the account's entry if it has no rights yet.
+        Check(LsaOpenPolicy(IntPtr.Zero, ref attributes, 0x810, out policy));
+        string name = "SeBatchLogonRight";
+        UnicodeString[] right = new UnicodeString[1];
+        right[0].Buffer = Marshal.StringToHGlobalUni(name);
+        right[0].Length = (ushort)(name.Length * 2);
+        right[0].MaximumLength = (ushort)(name.Length * 2 + 2);
+        try {
+            Check(LsaAddAccountRights(policy, sid, right, 1));
+        } finally {
+            Marshal.FreeHGlobal(right[0].Buffer);
+            LsaClose(policy);
+        }
+    }
+}
+'@
+Add-Type -TypeDefinition $code</pre>
+    <p>Then give the right to the git account. No output means it worked:</p>
+    <pre>[LocalGitRight]::AllowBatchLogon((Get-LocalUser -Name 'git').SID)</pre>
+    <p><strong>Now create the task.</strong> A window asks for the git account's password. Windows Task Scheduler stores it so the task can run.</p>
+    <pre>$login = Get-Credential -UserName "$env:COMPUTERNAME\git" -Message 'Password for the git account'
+$action = New-ScheduledTaskAction -Execute $php -Argument "`"$app\tasks\sync_ssh_keys.php`""
+$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 1)
+# without these, Windows won't run the task on battery power
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
+Register-ScheduledTask -TaskName 'localgit SSH keys' -Action $action -Trigger $trigger -Settings $settings -User $login.UserName -Password $login.GetNetworkCredential().Password</pre>
+    <p>Run it now and check it. <code>LastTaskResult</code> should be <code>0</code> (<code>267009</code> means it's still running, so check again):</p>
+    <pre>Start-ScheduledTask -TaskName 'localgit SSH keys'
+Start-Sleep -Seconds 5
+Get-ScheduledTaskInfo -TaskName 'localgit SSH keys' | Select-Object LastRunTime, LastTaskResult
+Get-Content "$ssh\authorized_keys"</pre>
+    <p>The file has one line for each saved key. Don't run the sync script yourself against this folder: the SSH server ignores
+        a key list that the wrong account owns.</p>
+
+    <h3>Step 8. Test it</h3>
+    <p>Get the server's fingerprint, to compare when SSH asks:</p>
+    <pre>ssh-keygen -lf "$env:ProgramData\ssh\ssh_host_ed25519_key.pub"</pre>
+    <p>Then open an <strong>ordinary</strong> (not administrator) terminal as yourself, and test your key:</p>
+    <pre><?= Html::E(SshSettings::TestCommand()) ?></pre>
+    <p>When that greets you, <a href="#using-ssh">clone a repository</a>. Make a commit and push it to check both directions.</p>
+</div>
+
+<div class="card guide" id="network">
+    <h2>Allowing other computers to connect</h2>
+    <p class="error">Do this only after everything works on this computer. Other devices on your network will be able to try to connect.
+        Don't forward the SSH port on your router, which would open it to the whole internet.</p>
+    <p>In an administrator PowerShell window, remove the two "this computer only" lines and restart:</p>
+    <pre>$config = "$env:ProgramData\ssh\sshd_config"
+(Get-Content $config) | Where-Object { $_ -notmatch '^ListenAddress ' } | Set-Content -Encoding ascii $config
+Restart-Service sshd</pre>
+    <p>Allow connections only from your local network, and only while Windows treats the network as private:</p>
+    <pre>if (-not (Get-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -ErrorAction SilentlyContinue)) {
+    New-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -DisplayName 'OpenSSH Server (localgit)' -Direction Inbound -Protocol TCP -LocalPort <?= SshSettings::Port() ?> -Action Allow
+}
+Set-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -Profile Private -RemoteAddress LocalSubnet -Enabled True</pre>
+    <p>Other firewall rules for this port still apply, so check there are none. Then change <code>SSH_HOST</code> in
+        <code>env.php</code> to the name other computers use for this one, usually the output of <code>hostname</code>.</p>
+    <p class="hint">SSH encrypts Git traffic. It doesn't encrypt this website. Before anyone signs in to the website from another
+        computer, put it behind HTTPS; until then, add their keys from this computer or don't open the website to the network.</p>
+</div>
+
+<div class="card guide" id="git-password">
+    <h2>Changing the git account's password</h2>
+    <p>Use these steps to change the password, or to set a new one if you've forgotten it. You don't need the old one.
+        The key sync task stores its own copy of the password, so <strong>update both</strong>. Otherwise new keys stop reaching
+        the SSH server. SSH users aren't affected: they sign in with their keys, not this password.</p>
+    <p class="hint">Windows warns that resetting an account's password, rather than changing it while signed in as that account,
+        can lose its saved passwords and encrypted files. localgit doesn't keep any in the git account. If you've used the account
+        for something else, check that first.</p>
+
+    <h3>1. Set the new password</h3>
+    <p>Create a long, random password and save it in your password manager first. Then open <strong>Terminal (Admin)</strong>,
+        use a Windows PowerShell tab, and run these. Paste or type the new password when asked:</p>
+    <pre>$password = Read-Host -AsSecureString 'New password for the git account'
+Set-LocalUser -Name 'git' -Password $password</pre>
+    <p>If this shows an error, such as the password not meeting Windows' rules, run both lines again before going on.</p>
+
+    <h3>2. Update the key sync task</h3>
+    <p>In the same window, give the task the same password. If you haven't created the task yet
+        (<a href="#server-setup">setup step 7</a>), skip this and the next step.</p>
+    <pre>$login = New-Object System.Management.Automation.PSCredential("$env:COMPUTERNAME\git", $password)
+Set-ScheduledTask -TaskName 'localgit SSH keys' -User $login.UserName -Password $login.GetNetworkCredential().Password</pre>
+
+    <h3>3. Check that the task works</h3>
+    <pre>Start-ScheduledTask -TaskName 'localgit SSH keys'
+Start-Sleep -Seconds 5
+Get-ScheduledTaskInfo -TaskName 'localgit SSH keys' | Select-Object LastRunTime, LastTaskResult</pre>
+    <p><code>LastRunTime</code> should be just now and <code>LastTaskResult</code> should be <code>0</code>
+        (<code>267009</code> means it's still running, so run the last line again). If it fails, repeat steps 1 and 2
+        in one window so both get the same password, and see <a href="#troubleshooting">Troubleshooting</a>.</p>
+    <p>When you're done, remove the password from the window's memory:</p>
+    <pre>Remove-Variable password, login -ErrorAction SilentlyContinue</pre>
+</div>
+
+<div class="card guide" id="troubleshooting">
+    <h2>Troubleshooting</h2>
+    <h3>Where to look</h3>
+    <p>What localgit allowed or refused:</p>
+    <pre>Get-Content "$data\logs\ssh.log" -Tail 20</pre>
+    <p>What the SSH server saw (administrator window):</p>
+    <pre>Get-WinEvent -LogName 'OpenSSH/Operational' -MaxEvents 30 | Format-List TimeCreated, Message</pre>
+    <p>What your SSH client tried:</p>
+    <pre><?= Html::E(preg_replace('/^ssh /', 'ssh -v ', SshSettings::TestCommand())) ?></pre>
+
+    <h3>Common problems</h3>
+    <ul>
+        <li><strong>IIS error 500.19, "insufficient permissions" on web.config:</strong> step 4 removed the website's access.
+            In an administrator window, set the values from <a href="#server-setup">step 1</a> and run the IIS commands in step 4.
+            If this page won't load, the account is <code>IIS APPPOOL\</code> followed by the application pool's name, which is
+            shown in IIS Manager.</li>
+        <li><strong>Permission denied (publickey):</strong> wait a minute after adding a key. Check that the task's result is 0, that your
+            key is in <code>authorized_keys</code>, and that the fingerprint from <code>ssh-keygen -lf</code> matches the SSH keys page.</li>
+        <li><strong>The task never runs (<code>LastTaskResult</code> stays <code>267011</code>), or fails with
+            <code>2147943785</code> or a "logon type" message:</strong> the git account needs the "Log on as a batch job" right.
+            Run the first two blocks of <a href="#server-setup">step 7</a>, then start the task again.
+            Don't switch the task to SYSTEM or an administrator: that would run the app's code with full control of the computer.
+            To see why a task failed, turn on task history with
+            <code>wevtutil set-log Microsoft-Windows-TaskScheduler/Operational /enabled:true</code>, run the task, and look in
+            that log.</li>
+        <li><strong>"Bad owner or permissions" in the SSH log:</strong> delete <code>authorized_keys</code> from an administrator window,
+            repeat the <code>icacls $ssh</code> command in step 4, and run the task again.</li>
+        <li><strong>"This key is no longer active":</strong> the key or its account was deleted. Add the key again.</li>
+        <li><strong>"Repository not found":</strong> check the spelling. You can only reach your own repositories.</li>
+        <li><strong>"Something went wrong on the server":</strong> see <code>ssh.log</code>. Check the git account's access from step 4.</li>
+        <li><strong>Push rejected, "unstaged changes" or "uncommitted":</strong> the repository's folder on the server has edits. Commit or discard them there.</li>
+    </ul>
+</div>
+
+<div class="card guide" id="remove">
+    <h2>Turning SSH off and removing it</h2>
+    <p>To turn it off without removing anything, in an administrator window:</p>
+    <pre>Stop-Service sshd
+Set-Service sshd -StartupType Disabled
+Disable-ScheduledTask -TaskName 'localgit SSH keys'</pre>
+    <p>Set <code>SSH_HOST</code> to <code>''</code> in <code>env.php</code>. To remove it completely:</p>
+    <pre>Unregister-ScheduledTask -TaskName 'localgit SSH keys' -Confirm:$false
+Remove-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+Disable-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -ErrorAction SilentlyContinue
+Remove-LocalUser -Name 'git'
+Remove-Item -Recurse $ssh</pre>
+    <p>Keeping the tighter folder permissions from step 4 is safest. To go back to the permissions inherited from the parent folders:</p>
+    <pre>icacls $app /inheritance:e
+icacls $data /inheritance:e
+icacls "$data\users" /inheritance:e
+icacls "$data\keys" /inheritance:e</pre>
+</div>

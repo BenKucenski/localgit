@@ -6,8 +6,8 @@ namespace pages\repo;
 use common\git\GitTreeEntry;
 use common\repos\UserWorkspace;
 use common\web\RepoPage;
+use common\web\Visitor;
 use models\CurrentUser;
-use QuickDRY\Web\Server;
 
 /**
  * The code at a branch, tag or commit: a folder listing or one file.
@@ -70,14 +70,13 @@ class repo extends RepoPage
     }
 
     /**
-     * Cloning works only from the folder itself so far, so the path is only useful (and only
-     * shown) to a browser on this computer. Server::REMOTE_ADDR() sees through a local proxy.
+     * Cloning from the folder itself only works on this computer, so the path is only shown to
+     * a browser here. The SSH address (when SSH is set up) is shown to everyone.
      */
     private static function PrepareClone(): void
     {
         self::$ShowClone = true;
-        $address = (string)Server::REMOTE_ADDR();
-        if ($address === '::1' || Server::IPInRange($address, '127.0.0.0/8')) {
+        if (Visitor::IsLocal()) {
             // repositories made before this setting existed get it now
             (new UserWorkspace(CurrentUser::Account()))->AcceptPushes(self::$Browser->Repo);
             self::$CloneSource = self::$Browser->Repo->Path;

@@ -144,6 +144,23 @@ final class SshKeyTest extends TestCase
         self::refused(fn() => SshPublicKey::Parse(self::key('weak', ['-t', 'rsa', '-b', '1024'])), '1024 bits');
     }
 
+    public function testPuttyFormats(): void
+    {
+        // made-up contents in the layout of PuTTY's files
+        $ppk = "PuTTY-User-Key-File-3: ssh-ed25519\nEncryption: none\nComment: eddsa-key-1\nPublic-Lines: 2\nAAAA\nBBBB\nPrivate-Lines: 1\nCCCC\nPrivate-MAC: 0000";
+        foreach ([$ppk, "Private-Lines: 1\nCCCC", 'Private-MAC: 0000'] as $text) {
+            self::assertTrue(SshPublicKey::LooksPrivate($text));
+            self::refused(fn() => SshPublicKey::Parse($text), 'PRIVATE key');
+        }
+        self::assertFalse(SshPublicKey::LooksPrivate(self::key('ed')));
+        $saved = "---- BEGIN SSH2 PUBLIC KEY ----\nComment: \"eddsa-key-1\"\nAAAA\n---- END SSH2 PUBLIC KEY ----";
+        self::refused(fn() => SshPublicKey::Parse($saved), 'PuTTYgen');
+
+        // the one-line form PuTTYgen shows for pasting is an ordinary OpenSSH line
+        [$type, $data] = explode(' ', self::key('ed'));
+        self::assertSame('eddsa-key-20261201', SshPublicKey::Parse("$type $data eddsa-key-20261201")->Comment);
+    }
+
     public function testAddListAndDelete(): void
     {
         $store = self::store();

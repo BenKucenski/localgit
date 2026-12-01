@@ -105,6 +105,49 @@ final class UserWorkspaceTest extends TestCase
         self::assertSame("edited here\n", file_get_contents($repo->Path . '/a.txt'));
     }
 
+    public function testFirstPushOfAnotherBranchNameIsCheckedOut(): void
+    {
+        $repo = $this->mine->Create('legacy');
+        $project = (new GitClient())->Init($this->outside . '-project', initialBranch: 'master');
+        $project->SetConfig('user.name', 'Test');
+        $project->SetConfig('user.email', 'test@example.test');
+        file_put_contents($project->Path . '/a.txt', 'a');
+        $project->Add('a.txt');
+        $project->Commit('first');
+        $project->AddRemote('server', $repo->Path);
+
+        self::assertFalse($this->mine->AdoptBranch($repo), 'nothing pushed yet');
+        $project->Push('server', 'master');
+        self::assertFalse($repo->HasCommits());
+        self::assertTrue($this->mine->AdoptBranch($repo));
+        self::assertSame('master', $repo->CurrentBranch());
+        self::assertFileExists($repo->Path . '/a.txt');
+        self::assertTrue($repo->Status()->IsClean());
+        self::assertFalse($this->mine->AdoptBranch($repo));
+    }
+
+    public function testEachRepositoryKeepsItsOwnLineEndingSetting(): void
+    {
+        $local = static fn($repo) => $repo->Run(['config', '--local', '--get', 'core.autocrlf'], check: false)->Text();
+        self::assertSame('false', $local($this->mine->Create('fresh')));
+
+        // an older repository with files keeps what they were checked out with
+        $older = (new GitClient())->Init($this->mine->Root() . '/older-files');
+        $older->SetConfig('user.name', 'Test');
+        $older->SetConfig('user.email', 'test@example.test');
+        file_put_contents($older->Path . '/a.txt', "a\n");
+        $older->Add('a.txt');
+        $older->Commit('first');
+        $expected = $older->GetConfig('core.autocrlf') ?? 'false';
+        $this->mine->AcceptPushes($older);
+        self::assertSame($expected, $local($older));
+        self::assertTrue($older->Status()->IsClean());
+
+        $older->SetConfig('core.autocrlf', 'input');
+        $this->mine->AcceptPushes($older);
+        self::assertSame('input', $local($older));
+    }
+
     public function testExistingPushSettingIsKept(): void
     {
         $repo = $this->mine->Create('strict');

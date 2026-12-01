@@ -31,3 +31,10 @@ const URL_SECRET_KEY = null;
 const WKHTMLTOPDF = 'path to wkhtmltopdf';
 // Full path to git.exe. Leave empty to find Git for Windows automatically.
 const GIT_BINARY = '';
+
+// SSH access (see the Help page). Leave SSH_HOST empty until the SSH server is set up;
+// after that it's the name people connect to, such as 'localhost'.
+const SSH_HOST = '';
+const SSH_USER = 'git';
+const SSH_PORT = 22;
+const SSH_FOLDER = 'C:/ProgramData/localgit-ssh';

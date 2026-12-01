@@ -168,9 +168,48 @@ final class UserWorkspace
      */
     public function AcceptPushes(GitRepository $repo): void
     {
-        if ($repo->GetConfig('receive.denyCurrentBranch') === null) {
+        // one git call in the usual case, where both are already set; names are listed in lower case
+        $local = $repo->Run(['config', '--local', '--name-only', '--list'])->Lines();
+        if (!in_array('receive.denycurrentbranch', $local, true) && $repo->GetConfig('receive.denyCurrentBranch') === null) {
             $repo->SetConfig('receive.denyCurrentBranch', 'updateInstead');
         }
+        if (!in_array('core.autocrlf', $local, true)) {
+            self::PinLineEndings($repo);
+        }
+    }
+
+    /**
+     * The website and SSH run as different Windows accounts, which can have different
+     * core.autocrlf settings. Files written under one would then look edited to the other,
+     * and pushes would be refused. So each repository keeps its own value: none ("false")
+     * while it has no files, otherwise whatever its files were checked out with here.
+     */
+    private static function PinLineEndings(GitRepository $repo): void
+    {
+        $repo->SetConfig('core.autocrlf', $repo->HasCommits() ? ($repo->GetConfig('core.autocrlf') ?? 'false') : 'false');
+    }
+
+    /**
+     * A new repository expects its first branch to be "main", but the first push may bring
+     * "master" or another name. The repository would then still look empty, so this switches
+     * it to a branch that exists and checks out its files. Git refuses to overwrite files
+     * that are already in the folder.
+     *
+     * @return bool whether it switched
+     */
+    public function AdoptBranch(GitRepository $repo): bool
+    {
+        if ($repo->HasCommits()) {
+            return false;
+        }
+        $names = array_column($repo->Branches(), 'Name');
+        if (!$names) {
+            return false;
+        }
+        $preferred = array_values(array_intersect(['main', 'master'], $names));
+        $repo->Checkout($preferred[0] ?? $names[0]);
+
+        return true;
     }
 
     private function Git(): GitClient

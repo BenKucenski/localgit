@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace pages\keys;
 
 use common\keys\SshKeyStore;
+use common\ssh\SshSettings;
 use common\web\Html;
 use QuickDRY\Web\Csrf;
 
@@ -17,7 +18,11 @@ use QuickDRY\Web\Csrf;
 <?php } ?>
 
 <p>Add the <strong>public</strong> half of a key pair here. The private half stays on your computer.</p>
-<p class="hint">You can save keys now, but connecting to your repositories over SSH isn't available yet.</p>
+<?php if (SshSettings::Enabled()) { ?>
+    <p class="hint">Use your key to clone, pull and push. <a href="/help#using-ssh">Help</a> shows how to test it. A new key can take a minute to start working.</p>
+<?php } else { ?>
+    <p class="hint">You can save keys now, but SSH isn't turned on yet. See <a href="/help">Help</a>.</p>
+<?php } ?>
 
 <?php if (keys::$Keys !== null) { ?>
     <div class="panel">
@@ -68,6 +73,7 @@ use QuickDRY\Web\Csrf;
 <div class="card guide">
     <h2>How to generate a key</h2>
     <p>On the computer you'll connect from, open a terminal. On Windows, use PowerShell or Git Bash (included with Git for Windows).</p>
+    <p><strong>Using TortoiseGit?</strong> See <a href="#tortoisegit">Using TortoiseGit</a> below.</p>
 
     <h3>1. Check for an existing key</h3>
     <pre>ls ~/.ssh</pre>
@@ -100,4 +106,65 @@ use QuickDRY\Web\Csrf;
     <h3>Check that you added the right key</h3>
     <pre>ssh-keygen -lf ~/.ssh/id_ed25519.pub</pre>
     <p>The part starting with <code>SHA256:</code> should match the fingerprint listed under your key.</p>
+</div>
+
+<div class="card guide" id="tortoisegit">
+    <h2>Using TortoiseGit</h2>
+    <p>TortoiseGit usually connects with its own SSH program, <strong>TortoiseGitPlink</strong>, which uses PuTTY's key files
+        (<code>.ppk</code>). It doesn't look in your <code>.ssh</code> folder, so a key that works from the command line may
+        not work in TortoiseGit. Use <strong>one</strong> of these two ways.</p>
+
+    <h3>Option A: create a PuTTY key</h3>
+    <p>This keeps TortoiseGit's normal settings.</p>
+    <ol>
+        <li>Open <strong>PuTTYgen</strong> from the Start menu. It's installed with TortoiseGit.</li>
+        <li>Under <strong>Parameters</strong>, choose <strong>EdDSA</strong>, with the curve <strong>Ed25519</strong>.</li>
+        <li>Select <strong>Generate</strong>, and move the mouse over the blank area until it finishes.</li>
+        <li>Enter a <strong>Key passphrase</strong>, and enter it again to confirm. It protects the key if someone gets a copy of the file.</li>
+        <li>Select <strong>Save private key</strong>, and save the <code>.ppk</code> file somewhere only you can read, such as your
+            <code>.ssh</code> folder. Give it a new name so you don't replace another key.</li>
+        <li>At the top of the window, copy <strong>all the text</strong> in the box labelled
+            <strong>"Public key for pasting into OpenSSH authorized_keys file"</strong>. It's one long line, so scroll to be sure
+            you have all of it. It starts with <code>ssh-ed25519</code>.</li>
+        <li>Paste it into <strong>Public key</strong> in the form above, give it a title, and select <strong>Add key</strong>.</li>
+    </ol>
+    <p class="error">Don't use PuTTYgen's <strong>Save public key</strong> button for this: it saves a different format that isn't
+        accepted here. And never paste the <code>.ppk</code> file: it contains your private key.</p>
+    <p class="hint">To see the public key again later, open PuTTYgen, select <strong>Load</strong>, and choose your
+        <code>.ppk</code> file.</p>
+
+    <h3>Option B: use the key from the steps above</h3>
+    <p>If you already made a key with <code>ssh-keygen</code>, you can have TortoiseGit use ordinary SSH instead. You don't
+        need a <code>.ppk</code> file.</p>
+    <ol>
+        <li>Right-click in File Explorer and choose <strong>TortoiseGit &rarr; Settings &rarr; Network</strong>. On Windows 11
+            you may need <strong>Show more options</strong> first.</li>
+        <li>Set <strong>SSH client</strong> to this, then select <strong>OK</strong>:
+            <pre>C:\Program Files\Git\usr\bin\ssh.exe</pre></li>
+        <li>When cloning, leave <strong>Load Putty Key</strong> unchecked.</li>
+    </ol>
+    <p class="hint">This setting applies to all your repositories in TortoiseGit. If others use PuTTY keys, they'll stop
+        working unless you also set up keys for them with ordinary SSH. If your command line uses Windows' SSH program and the
+        path above doesn't work, try <code>C:\Windows\System32\OpenSSH\ssh.exe</code>.</p>
+
+    <h3>Clone with TortoiseGit</h3>
+    <?php if (!SshSettings::Enabled()) { ?>
+        <p class="error">SSH isn't turned on yet, so cloning over SSH won't work until it is. See <a href="/help">Help</a>.</p>
+    <?php } ?>
+    <ol>
+        <li>Right-click the folder where you want your copy and choose <strong>Git Clone</strong>.</li>
+        <li>For <strong>URL</strong>, enter your repository's address, replacing <code>RepositoryName</code>:
+            <pre><?= Html::E(SshSettings::Enabled() ? SshSettings::CloneUrl('RepositoryName') : SshSettings::User() . '@localhost:RepositoryName') ?></pre></li>
+        <li><strong>With option A:</strong> check <strong>Load Putty Key</strong> and choose your <code>.ppk</code> file.
+            <strong>With option B:</strong> leave it unchecked.</li>
+        <li>Select <strong>OK</strong>. Enter your key's passphrase if asked. With option A, PuTTY's key agent
+            (<strong>Pageant</strong>) holds the key while it's running.</li>
+    </ol>
+    <p>The first time, you're asked whether to trust the server's key. Compare the fingerprint shown with the one from whoever
+        runs the server, and accept only if they match.</p>
+
+    <h3>If a copy you already have can't connect</h3>
+    <p>With option A, open <strong>TortoiseGit &rarr; Settings &rarr; Git &rarr; Remote</strong> in that folder, select the
+        remote (usually <code>origin</code>), choose your <code>.ppk</code> file under <strong>Putty Key</strong>, and save it.
+        With option B, that field isn't used.</p>
 </div>

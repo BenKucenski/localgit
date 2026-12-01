@@ -3,6 +3,9 @@ declare(strict_types=1);
 
 namespace common\git;
 
+use QuickDRY\Utilities\DataFolder;
+use RuntimeException;
+
 /**
  * Runs Git for Windows. Use it to create, clone and open repositories:
  *
@@ -215,11 +218,7 @@ class GitClient
         $files = [];
         try {
             foreach (['in', 'out', 'err'] as $key) {
-                $file = tempnam(sys_get_temp_dir(), 'git');
-                if ($file === false) {
-                    throw new GitException('Could not create a temporary file');
-                }
-                $files[$key] = $file;
+                $files[$key] = self::TempFile();
             }
             if ($input !== null && file_put_contents($files['in'], $input) === false) {
                 throw new GitException('Could not write the input for git');
@@ -273,6 +272,29 @@ class GitClient
         }
 
         return $result;
+    }
+
+    /**
+     * A service account, such as the one SSH connections use, may have no temporary folder it
+     * can write to. Then DATA_FOLDER/tmp is used.
+     *
+     * @throws GitException
+     */
+    private static function TempFile(): string
+    {
+        // @: when the folder can't be used, tempnam() falls back elsewhere with a notice, or fails
+        $file = @tempnam(sys_get_temp_dir(), 'git');
+        if ($file === false && defined('DATA_FOLDER')) {
+            try {
+                $file = @tempnam(DataFolder::Folder('tmp'), 'git');
+            } catch (RuntimeException) {
+                $file = false;
+            }
+        }
+        if ($file === false) {
+            throw new GitException('Could not create a temporary file');
+        }
+        return $file;
     }
 
     /**

@@ -36,14 +36,25 @@ The home page (`/home`) is the sign-in form; signing in goes to `/dashboard`.
 - Over plain HTTP the password isn't encrypted in transit. Keep the site on `localhost`, or put it behind HTTPS.
 - `models\CurrentUser::ID()` is the signed-in email address, or null.
 
+## SSH access
+
+The **Help** page (`/help`) walks through setting up Windows' OpenSSH server and connecting to it. Server setup steps are shown only to a browser on the computer running localgit, with its real folders filled in. SSH is off until `SSH_HOST` is set in `env.php`.
+
+- Everyone connects as one limited account (`git`). Each line of `authorized_keys` is `restrict` plus a forced command, `tasks/git_shell.php <user hash> <key id>`, which allows only `git-upload-pack` and `git-receive-pack` on that user's repositories, opened through `UserWorkspace`. It checks on every connection that the key and account still exist.
+- `tasks/sync_ssh_keys.php` writes `authorized_keys`; a scheduled task runs it as the `git` account every minute.
+- The shell trusts just the requested repository (`safe.directory`), because the web server's account owns it.
+- Connections are logged to `DATA_FOLDER/logs/ssh.log`.
+- Repositories keep their own `core.autocrlf`, so the two accounts agree on line endings.
+- If the first push uses a branch other than `main`, the repository switches to it.
+
 ## SSH keys
 
-Signed-in users add, view and delete SSH public keys on `/keys`, which also explains how to generate one. **Nothing uses the keys yet:** there is no SSH access to the repositories.
+Signed-in users add, view and delete SSH public keys on `/keys`, which also explains how to generate one, including for TortoiseGit.
 
 - Accepted: Ed25519, ECDSA, RSA (2048 bits or more) and hardware security key (`sk-`) types. DSA and private keys are refused.
 - A key can be registered only once across all users, so it will identify one account.
 - Keys are saved in `DATA_FOLDER/keys/<user hash>.json` as type and key data only. The comment isn't part of the saved key line (it's used as the title if you give none).
-- Deleting an account leaves its key file. **Whatever adds SSH access must check that the account still exists**, and must not give a key a shell: restrict it to Git commands in the user's own folder.
+- Deleting an account leaves its key file; its keys stop working over SSH.
 
 ## Repositories
 
@@ -51,7 +62,7 @@ Signed-in users create repositories from the dashboard. Each one is a normal (no
 
 ### Cloning
 
-A repository's top page has clone directions. For now you clone from the folder's path, which works only on the computer running localgit (there's no SSH or HTTP Git server), so the path is shown only to browsers on that computer. If you put a proxy on the same machine in front of the site, make sure it sends `X-Forwarded-For`; without it, remote visitors look local.
+A repository's top page has clone directions. They use the SSH address once SSH is set up (see SSH access). Cloning from the folder's path also works, but only on the computer running localgit, so the path is shown only to browsers on that computer. If you put a proxy on the same machine in front of the site, make sure it sends `X-Forwarded-For`; without it, remote visitors look local.
 
 So that pushes work, repositories get `receive.denyCurrentBranch = updateInstead`: a push to the checked-out branch also updates the folder's files, and is refused if they have uncommitted changes. New repositories get it when created; older ones when their top page is first viewed from this computer.
 

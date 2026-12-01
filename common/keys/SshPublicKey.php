@@ -37,9 +37,14 @@ final readonly class SshPublicKey
         if (strlen($input) > self::MAX_INPUT_BYTES) {
             throw new InvalidArgumentException('That is too long to be a public key.');
         }
-        if (str_contains($input, 'PRIVATE KEY')) {
-            throw new InvalidArgumentException('That is a PRIVATE key. Never share it. Paste the public key, from the file ending in .pub. '
+        if (self::LooksPrivate($input)) {
+            throw new InvalidArgumentException('That is a PRIVATE key. Never share it. Paste the public key: the file ending in .pub, '
+                . 'or in PuTTYgen the box labelled "Public key for pasting into OpenSSH authorized_keys file". '
                 . 'If this private key may have been seen by anyone else, make a new key pair.');
+        }
+        if (str_contains($input, 'BEGIN SSH2 PUBLIC KEY')) {
+            throw new InvalidArgumentException('That is PuTTY\'s saved public key format, which isn\'t accepted. Open the private key (.ppk) in PuTTYgen '
+                . 'and copy the box labelled "Public key for pasting into OpenSSH authorized_keys file".');
         }
 
         $input = trim($input);
@@ -71,6 +76,20 @@ final readonly class SshPublicKey
         }
 
         return new self($type, base64_encode($blob), $comment);
+    }
+
+    /**
+     * Whether text is, or includes part of, a private key. Such text must not be kept or shown
+     * again. Covers OpenSSH and PEM files ("... PRIVATE KEY") and PuTTY's .ppk files.
+     */
+    public static function LooksPrivate(string $text): bool
+    {
+        foreach (['PRIVATE KEY', 'PuTTY-User-Key-File', 'Private-Lines:', 'Private-MAC:'] as $marker) {
+            if (stripos($text, $marker) !== false) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** "<type> <base64>", safe to write to a file one per line */
