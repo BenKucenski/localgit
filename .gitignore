@@ -9,3 +9,4 @@
 
 /.phpunit.cache
 /env.local.php
+/public/web.config
