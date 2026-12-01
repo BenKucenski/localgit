@@ -37,9 +37,9 @@ class GitRepository
      *
      * @param string[] $args
      */
-    public function Run(array $args, ?string $input = null, ?int $timeout = null, bool $check = true): GitResult
+    public function Run(array $args, ?string $input = null, ?int $timeout = null, bool $check = true, ?int $maxOutput = null): GitResult
     {
-        return $this->Git->Run($args, $this->Path, $input, $timeout, $check);
+        return $this->Git->Run($args, $this->Path, $input, $timeout, $check, $maxOutput);
     }
 
     // ---- status and staging ----
@@ -163,6 +163,12 @@ class GitRepository
         return $result->Text();
     }
 
+    /** Resolve(), skipping the git call when given a full hash */
+    private function Hash(string $revision): string
+    {
+        return preg_match('/^(?:[0-9a-f]{40}|[0-9a-f]{64})\z/', $revision) ? $revision : $this->Resolve($revision);
+    }
+
     /** false before the first commit */
     public function HasCommits(): bool
     {
@@ -207,15 +213,15 @@ class GitRepository
     /**
      * The patch a commit introduced. A merge commit is compared with its first parent.
      */
-    public function CommitDiff(string $revision, ?string $path = null): string
+    public function CommitDiff(string $revision, ?string $path = null, ?int $maxBytes = null): string
     {
-        $hash = $this->Resolve($revision);
+        $hash = $this->Hash($revision);
         $args = ['show', '--format=', '--patch', '--diff-merges=first-parent', '--no-show-signature',
             '--no-ext-diff', '--no-textconv', $hash, '--'];
         if ($path !== null) {
             $args[] = self::Literal($path);
         }
-        return $this->Run($args)->Output;
+        return $this->Run($args, maxOutput: $maxBytes)->Output;
     }
 
     /**
@@ -225,7 +231,7 @@ class GitRepository
      */
     public function CommitFiles(string $revision): array
     {
-        $hash = $this->Resolve($revision);
+        $hash = $this->Hash($revision);
         return self::ParseNameStatus($this->Run(['show', '--format=', '--name-status', '-z', '--diff-merges=first-parent',
             '--no-show-signature', $hash, '--'])->Output);
     }
@@ -253,7 +259,7 @@ class GitRepository
      */
     public function FileContents(string $path, string $revision = 'HEAD'): string
     {
-        $hash = $this->Resolve($revision);
+        $hash = $this->Hash($revision);
         return $this->Run(['cat-file', 'blob', $hash . ':' . str_replace('\\', '/', $path)])->Output;
     }
 
@@ -263,6 +269,122 @@ class GitRepository
     public function Blame(string $path, string $revision = 'HEAD'): string
     {
         return $this->Run(['blame', '--line-porcelain', $this->Resolve($revision), '--', $path])->Output;
+    }
+
+    // ---- browsing a commit ----
+
+    /**
+     * What a path is at a revision: a GitTreeEntry type, or null when there's nothing there.
+     * "" is the top folder.
+     */
+    public function PathType(string $revision, string $path = ''): ?string
+    {
+        $result = $this->Run(['cat-file', '-t', $this->ObjectName($revision, $path)], check: false);
+        return $result->Succeeded() ? $result->Text() : null;
+    }
+
+    /** Size in bytes of a file at a revision, without reading it */
+    public function FileSize(string $path, string $revision = 'HEAD'): int
+    {
+        return (int)$this->Run(['cat-file', '-s', $this->ObjectName($revision, $path)])->Text();
+    }
+
+    /**
+     * The contents of one folder at a revision (not its sub-folders): folders first, then files.
+     *
+     * @return GitTreeEntry[]
+     */
+    public function ListTree(string $revision, string $path = ''): array
+    {
+        $output = $this->Run(['ls-tree', '-z', '--long', $this->ObjectName($revision, $path)])->Output;
+
+        $entries = [];
+        foreach (explode("\0", $output) as $record) {
+            if ($record === '') {
+                continue;
+            }
+            // <mode> <type> <hash> <size or ->\t<name>
+            [$info, $name] = explode("\t", $record, 2);
+            [$mode, $type, $hash, $size] = preg_split('/ +/', $info);
+            $entries[] = new GitTreeEntry($name, $type, $mode, $hash, $size === '-' ? null : (int)$size);
+        }
+
+        usort($entries, static fn(GitTreeEntry $a, GitTreeEntry $b) =>
+            [$a->Type !== GitTreeEntry::FOLDER, strtolower($a->Name), $a->Name]
+            <=> [$b->Type !== GitTreeEntry::FOLDER, strtolower($b->Name), $b->Name]);
+
+        return $entries;
+    }
+
+    /**
+     * For each file or folder directly inside a folder, the newest commit that changed it.
+     * History is read once; names last changed more than $maxCommits commits ago are left out.
+     *
+     * @return array<string,array{hash:string,date:string,subject:string}> keyed by entry name
+     */
+    public function LastCommits(string $revision, string $path = '', int $maxCommits = 5000): array
+    {
+        $hash = $this->Hash($revision);
+        // dense-combined lists a merge's files only when it differs from every parent
+        $args = ['log', '-z', '--no-show-signature', '--no-renames', '--diff-merges=dense-combined', '--name-only',
+            '--format=%x01%H%x00%aI%x00%s', '--max-count=' . $maxCommits, $hash, '--'];
+        $prefix = '';
+        if ($path !== '') {
+            self::RequireRepoPath($path);
+            $args[] = self::Literal($path);
+            $prefix = $path . '/';
+        }
+
+        $found = [];
+        $commit = null;
+        $tokens = explode("\0", $this->Run($args)->Output);
+        for ($i = 0, $n = count($tokens); $i < $n; $i++) {
+            $token = ltrim($tokens[$i], "\n");
+            if ($token === '') {
+                continue;
+            }
+            if ($token[0] === "\x01") {
+                $commit = ['hash' => substr($token, 1), 'date' => $tokens[++$i], 'subject' => $tokens[++$i]];
+                continue;
+            }
+            if ($commit && str_starts_with($token, $prefix)) {
+                $name = explode('/', substr($token, strlen($prefix)), 2)[0];
+                $found[$name] ??= $commit;
+            }
+        }
+        return $found;
+    }
+
+    /** How many commits Log() would return without a limit */
+    public function CountCommits(string $revision = 'HEAD', ?string $path = null): int
+    {
+        $args = ['rev-list', '--count', $this->Hash($revision), '--'];
+        if ($path !== null) {
+            $args[] = self::Literal($path);
+        }
+        return (int)$this->Run($args)->Text();
+    }
+
+    /**
+     * Rejects paths that aren't plain "folder/file" paths inside the repository.
+     *
+     * @throws GitException
+     */
+    public static function RequireRepoPath(string $path): void
+    {
+        if (str_contains($path, "\0") || str_contains($path, '\\')
+            || array_intersect(explode('/', $path), ['', '.', '..'])) {
+            throw new GitException('Invalid path in the repository: "' . $path . '"');
+        }
+    }
+
+    /** "<commit>:<path>", which git reads literally */
+    private function ObjectName(string $revision, string $path): string
+    {
+        if ($path !== '') {
+            self::RequireRepoPath($path);
+        }
+        return $this->Hash($revision) . ':' . $path;
     }
 
     // ---- branches ----

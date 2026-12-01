@@ -36,6 +36,37 @@ The home page (`/home`) is the sign-in form; signing in goes to `/dashboard`.
 - Over plain HTTP the password isn't encrypted in transit. Keep the site on `localhost`, or put it behind HTTPS.
 - `models\CurrentUser::ID()` is the signed-in email address, or null.
 
+## Repositories
+
+Signed-in users create repositories from the dashboard. Each one is a normal (not bare) repository in `DATA_FOLDER/<user hash>/<name>`, where the hash is the SHA-256 of the account's email. Deleting an account leaves its repositories; recreating the account with the same email gets them back.
+
+Click a repository to browse it. The pages are read-only:
+
+| Page | Shows |
+| --- | --- |
+| `/repo` | Folders (with each entry's last change), files, and the folder's README as plain text, at any branch, tag or commit |
+| `/repo/history` | Commits, 30 per page, for everything or one file or folder (renames aren't followed) |
+| `/repo/commit` | A commit's message, changed files and diff (a merge is compared with its first parent) |
+| `/repo/refs` | Local branches and tags |
+
+Files over 512 KB and binary files aren't shown, diffs are cut off at 512 KB, and a commit lists at most 500 files. A folder entry last changed more than 5,000 commits ago has no last-change shown.
+
+New pages under `/repo` should extend `common\web\RepoPage` and read the repository inside `Load()`, which opens it safely.
+
+### Cache
+
+`DATA_FOLDER/cache/<user hash>/<repository>/` holds JSON for folder listings, latest commits, commit counts and path types. Entries are keyed by commit hash, so they can't go stale, and branches and tags are always read live. Nothing expires; you can delete the cache folder at any time. If you change the shape of cached data, raise `JsonCache::VERSION`.
+
+Web code must get repositories only through `common\repos\UserWorkspace`:
+
+```php
+$repo = (new UserWorkspace(CurrentUser::Account()))->Open($name);
+```
+
+A request supplies a name, never a path. Don't create a `GitClient` in a page, and don't pass request data to `Run()`. `Open()` refuses folders, `.git` folders and working trees that really live elsewhere, and its Git client can't use local folders as remotes or search above the user's folder.
+
+`Open()` checks the repository when it's called, so call it on each request. The checks don't make a repository's contents safe: its hooks and config can run programs. Nothing in the web app writes inside `.git` directly today. Before adding anything that lets users upload files, set config, or add remotes, review this: `SetConfig()` must never take a user's key, and `ssh` or `http` remotes pointing at this machine could still reach local repositories.
+
 ## Git wrapper (`common/git/`)
 
 ```php

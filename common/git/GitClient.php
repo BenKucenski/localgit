@@ -110,8 +110,14 @@ class GitClient
             throw new GitException('Folder does not exist: ' . $path);
         }
 
-        $bare = $this->Run(['rev-parse', '--is-bare-repository'], $path)->Text() === 'true';
-        $root = $this->Run(['rev-parse', $bare ? '--absolute-git-dir' : '--show-toplevel'], $path)->Text();
+        // one call for the usual case. In a bare repository --show-toplevel fails, after "true" is printed.
+        $result = $this->Run(['rev-parse', '--is-bare-repository', '--show-toplevel'], $path, check: false);
+        $lines = $result->Lines();
+        $bare = ($lines[0] ?? '') === 'true';
+        if (!$bare && !$result->Succeeded()) {
+            throw new GitException('Not a git repository: ' . $path . ': ' . trim($result->ErrorOutput), $result);
+        }
+        $root = $bare ? $this->Run(['rev-parse', '--absolute-git-dir'], $path)->Text() : $lines[1];
 
         return new GitRepository($this, $root, $bare);
     }
@@ -178,9 +184,11 @@ class GitClient
      * @param string|null $input text for stdin
      * @param int|null $timeout seconds; default $this->Timeout
      * @param bool $check throw when the exit code isn't 0
+     * @param int|null $maxOutput keep at most this many bytes of stdout; to detect cut-off output,
+     *                           ask for one byte more than you'll use
      * @throws GitException
      */
-    public function Run(array $args, ?string $cwd = null, ?string $input = null, ?int $timeout = null, bool $check = true): GitResult
+    public function Run(array $args, ?string $cwd = null, ?string $input = null, ?int $timeout = null, bool $check = true, ?int $maxOutput = null): GitResult
     {
         $args = array_values($args);
         foreach ($args as $arg) {
@@ -194,6 +202,8 @@ class GitClient
             '--no-pager',
             '-c', 'core.quotepath=false',
             '-c', 'color.ui=false',
+            // repositories in deep folders exceed Windows' 260 character path limit
+            '-c', 'core.longpaths=true',
             // repository config must not be able to start a program just because we looked at it
             '-c', 'core.fsmonitor=false',
             // "ext::<command>" remotes run arbitrary commands
@@ -248,7 +258,7 @@ class GitClient
             $result = new GitResult(
                 $args,
                 $status['exitcode'],
-                (string)file_get_contents($files['out']),
+                (string)file_get_contents($files['out'], length: $maxOutput),
                 (string)file_get_contents($files['err'])
             );
         } finally {
