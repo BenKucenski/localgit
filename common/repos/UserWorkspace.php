@@ -116,7 +116,7 @@ final class UserWorkspace
         }
 
         try {
-            $this->Git()->Init($path);
+            $this->AcceptPushes($this->Git()->Init($path));
         } catch (GitException $e) {
             self::DeleteTree($path); // it was empty a moment ago, so only git's files are in it
             throw $e;
@@ -159,6 +159,18 @@ final class UserWorkspace
         }
 
         return $repo;
+    }
+
+    /**
+     * Lets clones push to the checked-out branch, which git refuses by default. With
+     * "updateInstead" the repository's files are updated to match, and the push is still
+     * refused if they have uncommitted changes. A value that's already set is left alone.
+     */
+    public function AcceptPushes(GitRepository $repo): void
+    {
+        if ($repo->GetConfig('receive.denyCurrentBranch') === null) {
+            $repo->SetConfig('receive.denyCurrentBranch', 'updateInstead');
+        }
     }
 
     private function Git(): GitClient

@@ -19,7 +19,14 @@ if (repo::$Commit === null) { ?>
         <h2>This repository is empty</h2>
         <p>Its files and history will show here after the first commit.</p>
     </div>
-    <?php return;
+    <?php if (repo::$ShowClone) {
+        require __DIR__ . '/_clone.php';
+    }
+    return;
+}
+
+if (repo::$ShowClone) {
+    require __DIR__ . '/_clone.php';
 }
 
 $segments = repo::$Path === '' ? [] : explode('/', repo::$Path);

@@ -47,6 +47,11 @@ declare(strict_types=1);
         .confirm summary { width: fit-content; cursor: pointer; color: var(--accent); }
         .confirm form { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 8px; }
         button.danger { background: #b62324; }
+        .card + .clone { margin-top: 16px; }
+        .clone summary { padding: 10px 16px; font-weight: 600; cursor: pointer; }
+        .clone[open] summary { border-bottom: 1px solid var(--line); }
+        .clone .guide h3:first-of-type { margin-top: 8px; }
+        .clone pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 
         /* repository browser */
         a { color: var(--accent); text-decoration: none; }

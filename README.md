@@ -49,7 +49,13 @@ Signed-in users add, view and delete SSH public keys on `/keys`, which also expl
 
 Signed-in users create repositories from the dashboard. Each one is a normal (not bare) repository in `DATA_FOLDER/<user hash>/<name>`, where the hash is the SHA-256 of the account's email. Deleting an account leaves its repositories; recreating the account with the same email gets them back.
 
-Click a repository to browse it. The pages are read-only:
+### Cloning
+
+A repository's top page has clone directions. For now you clone from the folder's path, which works only on the computer running localgit (there's no SSH or HTTP Git server), so the path is shown only to browsers on that computer. If you put a proxy on the same machine in front of the site, make sure it sends `X-Forwarded-For`; without it, remote visitors look local.
+
+So that pushes work, repositories get `receive.denyCurrentBranch = updateInstead`: a push to the checked-out branch also updates the folder's files, and is refused if they have uncommitted changes. New repositories get it when created; older ones when their top page is first viewed from this computer.
+
+Click a repository to browse it. The pages don't change files or history:
 
 | Page | Shows |
 | --- | --- |

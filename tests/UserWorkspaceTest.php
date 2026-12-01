@@ -75,6 +75,45 @@ final class UserWorkspaceTest extends TestCase
         self::assertSame(['project-9', 'project-10'], $this->mine->Names());
     }
 
+    public function testClonesCanPushToTheCheckedOutBranch(): void
+    {
+        $repo = $this->mine->Create('shared');
+        // a plain client stands for the user's own git, which may use local folders
+        $user = new GitClient();
+        $copy = $user->Clone($repo->Path, $this->outside . '-copy');
+        $copy->SetConfig('user.name', 'Test');
+        $copy->SetConfig('user.email', 'test@example.test');
+        $copy->SetConfig('core.autocrlf', 'false');
+        $repo->SetConfig('core.autocrlf', 'false');
+
+        // the first push, into a repository with no commits, then another
+        foreach (["one\n", "two\n"] as $i => $contents) {
+            file_put_contents($copy->Path . '/a.txt', $contents);
+            $copy->Add('a.txt');
+            $copy->Commit('commit ' . $i);
+            $copy->Push('origin', 'main');
+            self::assertSame($contents, file_get_contents($repo->Path . '/a.txt'));
+            self::assertTrue($repo->Status()->IsClean());
+        }
+
+        // uncommitted work in the repository's folder is never overwritten
+        file_put_contents($repo->Path . '/a.txt', "edited here\n");
+        file_put_contents($copy->Path . '/a.txt', "three\n");
+        $copy->Add('a.txt');
+        $copy->Commit('commit 2');
+        self::refused(fn() => $copy->Push('origin', 'main'), 'pushing over uncommitted changes');
+        self::assertSame("edited here\n", file_get_contents($repo->Path . '/a.txt'));
+    }
+
+    public function testExistingPushSettingIsKept(): void
+    {
+        $repo = $this->mine->Create('strict');
+        self::assertSame('updateInstead', $repo->GetConfig('receive.denyCurrentBranch'));
+        $repo->SetConfig('receive.denyCurrentBranch', 'refuse');
+        $this->mine->AcceptPushes($repo);
+        self::assertSame('refuse', $repo->GetConfig('receive.denyCurrentBranch'));
+    }
+
     public function testUsersAreSeparate(): void
     {
         $this->theirs->Create('secret');

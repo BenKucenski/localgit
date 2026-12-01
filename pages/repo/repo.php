@@ -4,7 +4,10 @@ declare(strict_types=1);
 namespace pages\repo;
 
 use common\git\GitTreeEntry;
+use common\repos\UserWorkspace;
 use common\web\RepoPage;
+use models\CurrentUser;
+use QuickDRY\Web\Server;
 
 /**
  * The code at a branch, tag or commit: a folder listing or one file.
@@ -22,11 +25,18 @@ class repo extends RepoPage
     /** RepoBrowser::LatestCommit() */
     public static ?array $Latest = null;
     public static int $CommitCount = 0;
+    /** true on the repository's top page, where the clone directions go */
+    public static bool $ShowClone = false;
+    /** what to give "git clone": the folder's path; null for visitors on another computer */
+    public static ?string $CloneSource = null;
 
     public static function Get(): void
     {
         self::Load(static function (): void {
             self::$Path = self::Query('path');
+            if (trim(self::$Path, '/') === '') {
+                self::PrepareClone();
+            }
             if (self::$Commit === null) {
                 return; // no commits yet
             }
@@ -57,5 +67,20 @@ class repo extends RepoPage
             self::$Latest = self::$Browser->LatestCommit(self::$Commit, $path === '' ? null : $path);
             self::$CommitCount = self::$Browser->CommitCount(self::$Commit, $path === '' ? null : $path);
         });
+    }
+
+    /**
+     * Cloning works only from the folder itself so far, so the path is only useful (and only
+     * shown) to a browser on this computer. Server::REMOTE_ADDR() sees through a local proxy.
+     */
+    private static function PrepareClone(): void
+    {
+        self::$ShowClone = true;
+        $address = (string)Server::REMOTE_ADDR();
+        if ($address === '::1' || Server::IPInRange($address, '127.0.0.0/8')) {
+            // repositories made before this setting existed get it now
+            (new UserWorkspace(CurrentUser::Account()))->AcceptPushes(self::$Browser->Repo);
+            self::$CloneSource = self::$Browser->Repo->Path;
+        }
     }
 }
