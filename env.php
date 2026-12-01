@@ -1,0 +1,33 @@
+<?php
+declare(strict_types=1);
+// put your global constants in here
+
+const SESSION_NAME = 'localgit';
+
+// REQUIRED: absolute path of an existing, writable folder OUTSIDE the web
+// root. QuickDRY writes error logs (and anything your app stores) there,
+// and refuses to run with a missing, relative or unwritable path.
+// e.g. 'C:/inetpub/myapp-data' or '/var/lib/myapp'
+const DATA_FOLDER = 'C:/web/data/data_git';
+
+const SHOW_ERRORS = 1;
+
+// REQUIRED: QuickDRY reads this whenever it fills a strongType object
+// (query results, API replies). true stops with an error that lists any
+// fields the class doesn't declare, ready to paste in as properties.
+// false ignores unknown fields.
+const CONST_HALT_ON_MISSING_PARAMS = true;
+
+// Error logs replace the value of every string constant with its name, so
+// passwords and keys don't leak. List constants that are safe to show here
+// ('APP_*' matches a prefix, '*' turns redaction off entirely).
+// const DEBUG_REDACT_SKIP = ['SESSION_NAME', 'JS_VERSION'];
+
+const JS_VERSION = 1;
+
+const MASTER_SECRET_KEY = null;
+const URL_SECRET_KEY = null;
+
+const WKHTMLTOPDF = 'path to wkhtmltopdf';
+// Full path to git.exe. Leave empty to find Git for Windows automatically.
+const GIT_BINARY = '';

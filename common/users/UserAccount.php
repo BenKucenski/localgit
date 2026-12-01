@@ -1,0 +1,147 @@
+<?php
+declare(strict_types=1);
+
+namespace common\users;
+
+use InvalidArgumentException;
+use QuickDRY\API\Security;
+use QuickDRY\Utilities\DataFolder;
+use RuntimeException;
+use SensitiveParameter;
+
+/**
+ * A user account, stored as one JSON file in DATA_FOLDER/users.
+ * Accounts are created only from the command line: php tasks/create_user.php
+ */
+final readonly class UserAccount
+{
+    public const int PASSWORD_MIN_LENGTH = 8;
+    /** bcrypt silently ignores everything after 72 bytes */
+    public const int PASSWORD_MAX_BYTES = 72;
+
+    private const string FOLDER = 'users';
+
+    private function __construct(
+        public string $Email,
+        public string $PasswordHash,
+        public string $CreatedAt
+    )
+    {
+    }
+
+    /** Email addresses are matched ignoring case and surrounding spaces */
+    public static function NormalizeEmail(string $email): string
+    {
+        return mb_strtolower(trim($email));
+    }
+
+    /** @return string|null what's wrong with it, or null when it's fine */
+    public static function EmailProblem(string $email): ?string
+    {
+        return filter_var(self::NormalizeEmail($email), FILTER_VALIDATE_EMAIL) === false
+            ? 'That is not a valid email address.'
+            : null;
+    }
+
+    /** @return string|null what's wrong with it, or null when it's fine */
+    public static function PasswordProblem(#[SensitiveParameter] string $password): ?string
+    {
+        if (mb_strlen($password) < self::PASSWORD_MIN_LENGTH) {
+            return 'The password must be at least ' . self::PASSWORD_MIN_LENGTH . ' characters.';
+        }
+        if (strlen($password) > self::PASSWORD_MAX_BYTES) {
+            return 'The password is too long (the limit is ' . self::PASSWORD_MAX_BYTES . ' bytes).';
+        }
+        if (str_contains($password, "\0")) {
+            return 'The password contains a character that is not allowed.';
+        }
+        return null;
+    }
+
+    public static function Find(string $email): ?self
+    {
+        $file = self::FileFor($email);
+        if (!is_file($file)) {
+            return null;
+        }
+
+        $data = json_decode((string)file_get_contents($file), true);
+        if (!is_array($data) || !isset($data['email'], $data['password_hash'], $data['created_at'])) {
+            throw new RuntimeException('The account file is damaged: ' . $file);
+        }
+
+        return new self($data['email'], $data['password_hash'], $data['created_at']);
+    }
+
+    /**
+     * Never overwrites an existing account.
+     *
+     * @throws InvalidArgumentException for a bad email or password
+     * @throws RuntimeException when the account exists or can't be saved
+     */
+    public static function Create(string $email, #[SensitiveParameter] string $password): self
+    {
+        if ($problem = self::EmailProblem($email) ?? self::PasswordProblem($password)) {
+            throw new InvalidArgumentException($problem);
+        }
+
+        $account = new self(self::NormalizeEmail($email), Security::HashPassword($password), gmdate('c'));
+        $json = json_encode([
+            'email'         => $account->Email,
+            'password_hash' => $account->PasswordHash,
+            'created_at'    => $account->CreatedAt,
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+
+        $file = self::FileFor($account->Email);
+        // "x" fails if the file is already there, even if it appeared a moment ago
+        $handle = @fopen($file, 'x');
+        if ($handle === false) {
+            throw new RuntimeException(is_file($file)
+                ? 'An account already exists for ' . $account->Email
+                : 'Could not create the account file: ' . $file);
+        }
+
+        $written = fwrite($handle, $json . "\n");
+        fclose($handle);
+        if ($written !== strlen($json) + 1) {
+            unlink($file);
+            throw new RuntimeException('Could not write the account file: ' . $file);
+        }
+
+        return $account;
+    }
+
+    /**
+     * The account for this email and password, or null. An unknown email takes about as long as
+     * a wrong password, so timing doesn't show which addresses have accounts.
+     */
+    public static function Authenticate(string $email, #[SensitiveParameter] string $password): ?self
+    {
+        // no account can have such a password, and bcrypt would truncate or reject it
+        if (strlen($password) > self::PASSWORD_MAX_BYTES || str_contains($password, "\0")) {
+            return null;
+        }
+
+        $account = self::Find($email);
+        if (!$account) {
+            Security::HashPassword($password);
+            return null;
+        }
+
+        return $account->CheckPassword($password) ? $account : null;
+    }
+
+    public function CheckPassword(#[SensitiveParameter] string $password): bool
+    {
+        return Security::VerifyPassword($password, $this->PasswordHash);
+    }
+
+    /**
+     * The file name is a hash of the email: an address can't escape the folder or contain
+     * characters Windows doesn't allow in file names.
+     */
+    public static function FileFor(string $email): string
+    {
+        return DataFolder::Folder(self::FOLDER) . '/' . hash('sha256', self::NormalizeEmail($email)) . '.json';
+    }
+}

@@ -1,0 +1,25 @@
+<?php
+declare(strict_types=1);
+
+use models\CurrentUser;
+use QuickDRY\Web\Csrf;
+
+/* @var QuickDRY\Web\Web $this */
+?>
+<!doctype html>
+<html lang="en">
+<?php require __DIR__ . '/_head.php'; ?>
+<body>
+<header>
+    <strong>localgit</strong>
+    <form method="post" action="/signout">
+        <?= Csrf::HiddenInput() ?>
+        <span><?= htmlspecialchars((string)CurrentUser::ID()) ?></span>
+        <button type="submit">Sign out</button>
+    </form>
+</header>
+<main>
+    <?= $this->HTML ?>
+</main>
+</body>
+</html>
