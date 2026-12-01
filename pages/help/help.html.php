@@ -64,12 +64,16 @@ $q = static fn(string $value) => Html::E(help::Quote($value));
         <p class="error">These steps create an account called "git". Your SSH_USER setting differs: use your name wherever the commands say git.</p>
     <?php } ?>
 
-    <?php if (!help::$RealValues) { ?>
+    <?php if (help::$IsServerAdmin) { ?>
+        <p class="notice">You're signed in as this server's administrator (<code>SERVER_ADMIN_EMAIL</code>), so these directions
+            have this server's real folders and names filled in. You can copy and paste each block as it is. Other users see
+            placeholders.</p>
+    <?php } elseif (!help::$RealValues) { ?>
         <p class="error">The folders and names in these directions are <strong>placeholders</strong>, because this page doesn't
             reveal this server's real ones. Replace each with the real value wherever you see one
-            (<code>C:\path\to\...</code> or <code>your-application-pool-name</code>). To have the real values filled in instead,
-            set <code>SHOW_LOCAL_DETAILS</code> to <code>true</code> in <code>env.local.php</code> and open this page directly on
-            the server computer, not through a tunnel or proxy. Turn it off again afterwards.</p>
+            (<code>C:\path\to\...</code> or <code>your-application-pool-name</code>).
+            To have them filled in, set <code>SERVER_ADMIN_EMAIL</code> in <code>env.local.php</code> to the email of
+            your localgit account, then sign in with that account.</p>
     <?php } ?>
 
     <h3>Step 1. Open PowerShell as administrator</h3>
@@ -153,16 +157,23 @@ icacls "$data\users" /grant "${pool}:(OI)(CI)RX"</pre>
         can run them, such as C:\Program Files.</p>
 
     <h3>Step 5. Turn SSH on in localgit</h3>
-    <p>Add these lines to <code>env.local.php</code> in the app folder, the file for settings that belong to this server and
-        aren't kept in Git. Create it if it doesn't exist. For <code>SSH_HOST</code>, use the name people connect to: the
-        server's name on your network, or the address you give out for SSH. Leave out any line that stays at its
-        default (<code>SSH_USER</code>, <code>SSH_PORT</code>, <code>SSH_FOLDER</code>).</p>
-    <pre>const SSH_HOST = 'localhost';
-const SSH_USER = 'git';
-const SSH_PORT = 22;
-const SSH_FOLDER = <?= $q(str_replace('\\', '/', $setup['ssh'])) ?>;</pre>
-    <p class="hint">Use <code>const</code> only in <code>env.local.php</code>. <code>env.php</code> defines these settings only when
-        they aren't already set, so a value set in <code>env.local.php</code> wins.</p>
+    <p>This adds <code>SSH_HOST</code> to <code>env.local.php</code>, the file for settings that belong to this server and aren't
+        kept in Git. It's the name people connect to, here <code><?= Html::E($host) ?></code>: use the server's name on your
+        network, or the address you give out for SSH, and change it later by editing that file. The command does nothing if
+        the setting is already there. It leaves <code>SSH_USER</code>, <code>SSH_PORT</code> and <code>SSH_FOLDER</code> at their
+        defaults.</p>
+    <pre>$local = "$app\env.local.php"
+if (Select-String -Path $local -Pattern 'SSH_HOST' -Quiet) {
+    'SSH_HOST is already set in env.local.php. Edit it there if it needs to change.'
+} else {
+    Add-Content -Path $local -Encoding ascii -Value @'
+
+const SSH_HOST = <?= Html::E(help::Quote($host)) ?>;
+'@
+    'Added SSH_HOST.'
+}</pre>
+    <p class="hint">If the SSH server's key list isn't in the default folder, also set <code>SSH_FOLDER</code> in that file (see
+        <code>env.local.php.example</code>). If your SSH server listens on another port, set <code>SSH_PORT</code> there too.</p>
 
     <h3>Step 6. Configure the SSH server</h3>
     <p>Start it once so Windows creates its settings file and server keys, then stop it:</p>

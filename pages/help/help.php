@@ -4,7 +4,9 @@ declare(strict_types=1);
 namespace pages\help;
 
 use common\ssh\SshSettings;
+use common\web\ServerAdmin;
 use common\web\Visitor;
+use models\CurrentUser;
 use QuickDRY\Utilities\DataFolder;
 use QuickDRY\Web\BasePage;
 
@@ -15,15 +17,18 @@ use QuickDRY\Web\BasePage;
 class help extends BasePage
 {
     /**
-     * Values for the setup commands. Real folders and account names only when local details
-     * may be shown (see Visitor); everyone else gets placeholders to replace, so the
-     * directions are available without telling visitors where things are.
+     * Values for the setup commands. Real folders and account names only for the server
+     * administrator (SERVER_ADMIN_EMAIL) or when local details may be shown (see Visitor);
+     * everyone else gets placeholders to replace, so the directions are available without
+     * telling visitors where things are.
      *
      * @var array{data:string,app:string,php:string,ssh:string,appPool:?string}
      */
     public static array $Setup = [];
     /** whether $Setup holds this server's real values */
     public static bool $RealValues = false;
+    /** whether the signed-in account is the one named by SERVER_ADMIN_EMAIL */
+    public static bool $IsServerAdmin = false;
 
     public static function Init(): void
     {
@@ -34,7 +39,8 @@ class help extends BasePage
 
     public static function Get(): void
     {
-        self::$RealValues = Visitor::MaySeeLocalDetails();
+        self::$IsServerAdmin = ServerAdmin::Is(CurrentUser::ID());
+        self::$RealValues = self::$IsServerAdmin || Visitor::MaySeeLocalDetails();
         self::$Setup = self::$RealValues ? self::RealValues($_SERVER) : self::PlaceholderValues($_SERVER);
     }
 

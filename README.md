@@ -61,7 +61,7 @@ The home page (`/home`) is the sign-in form; signing in goes to `/dashboard`.
 
 ## SSH access
 
-The **Help** page (`/help`) walks through setting up Windows' OpenSSH server and connecting to it. The server setup steps are visible to every signed-in user, with placeholders for this server's folders and account names. With `SHOW_LOCAL_DETAILS` (see above) and a direct request from the server computer, the real values are filled in. SSH settings such as `SSH_HOST` go in `env.local.php`. SSH is off until `SSH_HOST` is set in `env.php`.
+The **Help** page (`/help`) walks through setting up Windows' OpenSSH server and connecting to it. The server setup steps are visible to every signed-in user, with placeholders for this server's folders and account names. Set `SERVER_ADMIN_EMAIL` in `env.local.php` to the email of your localgit account, and signing in as that account fills in the real values, so every command can be pasted as it is, even through a tunnel. (`SHOW_LOCAL_DETAILS`, see above, does the same for any signed-in user on a direct request from the server computer.) SSH settings such as `SSH_HOST` go in `env.local.php`. SSH is off until `SSH_HOST` is set in `env.php`.
 
 - Everyone connects as one limited account (`git`). Each line of `authorized_keys` is `restrict` plus a forced command, `tasks/git_shell.php <user hash> <key id>`, which allows only `git-upload-pack` and `git-receive-pack` on that user's repositories, opened through `UserWorkspace`. It checks on every connection that the key and account still exist.
 - `tasks/sync_ssh_keys.php` writes `authorized_keys`; a scheduled task runs it as the `git` account every minute.
