@@ -8,7 +8,9 @@ const SESSION_NAME = 'localgit';
 // root. QuickDRY writes error logs (and anything your app stores) there,
 // and refuses to run with a missing, relative or unwritable path.
 // e.g. 'C:/inetpub/myapp-data' or '/var/lib/myapp'
-const DATA_FOLDER = 'C:/web/data/data_git';
+// const DATA_FOLDER = 'C:/web/data/data_git';
+
+require_once 'env.local.php';
 
 // Shows PHP's error details to whoever is browsing. Keep it 0 if anyone else can reach the site.
 const SHOW_ERRORS = 0;

@@ -8,3 +8,4 @@
 /QuickDRY
 
 /.phpunit.cache
+/env.local.php
