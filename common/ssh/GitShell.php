@@ -98,7 +98,14 @@ final class GitShell
             }
 
             self::Log($userHash, $command, 'allowed');
-            $code = self::Serve($request['service'], $repo);
+            $refused = null;
+            $code = $request['service'] === 'receive-pack'
+                ? self::ServePush($repo, $refused)
+                : self::Serve($request['service'], $repo);
+            if ($refused !== null) {
+                self::Log($userHash, $command, 'refused: ' . $refused);
+                return $code;
+            }
             if ($code === 0 && $request['service'] === 'receive-pack') {
                 // the push has already succeeded, so a problem here is only logged
                 try {
@@ -164,6 +171,72 @@ final class GitShell
         }
 
         return proc_close($process);
+    }
+
+    /**
+     * Like Serve, but looks at the push's ref updates first and refuses one that would create a
+     * branch whose name differs from an existing branch only by capital letters. Everything
+     * else is passed to git unchanged.
+     *
+     * @param string|null $refused set to the reason when the push was refused
+     */
+    private static function ServePush(GitRepository $repo, ?string &$refused): int
+    {
+        $pipes = [];
+        $process = proc_open(
+            [$repo->Git->Binary, '-c', 'core.longpaths=true', '-c', 'core.fsmonitor=false', 'receive-pack', $repo->Path],
+            [0 => ['pipe', 'r'], 1 => STDOUT, 2 => STDERR],
+            $pipes,
+            null,
+            null,
+            ['bypass_shell' => true]
+        );
+        if (!is_resource($process)) {
+            throw new RuntimeException('Could not start git receive-pack');
+        }
+
+        // git has already sent its list of branches; the client answers with what it wants to change
+        $head = PushGuard::ReadCommands(STDIN);
+        $existing = array_map(
+            static fn($branch) => $branch->Name,
+            array_filter($repo->Branches(), static fn($branch) => !$branch->IsRemote)
+        );
+        $conflict = PushGuard::CaseConflict(PushGuard::NewBranches(PushGuard::ParseCommands($head)), $existing);
+        if ($conflict !== null) {
+            $refused = $conflict;
+            proc_terminate($process);
+            fclose($pipes[0]);
+            proc_close($process);
+            return self::Say($conflict);
+        }
+
+        // the rest, including the pack data, goes through untouched
+        self::WriteAll($pipes[0], $head);
+        while (!feof(STDIN)) {
+            $chunk = fread(STDIN, 65536);
+            if ($chunk === false || $chunk === '') {
+                break;
+            }
+            if (!self::WriteAll($pipes[0], $chunk)) {
+                break; // git stopped listening (it is finished or has failed)
+            }
+        }
+        fclose($pipes[0]);
+
+        return proc_close($process);
+    }
+
+    /** @param resource $stream */
+    private static function WriteAll($stream, string $data): bool
+    {
+        while ($data !== '') {
+            $written = @fwrite($stream, $data);
+            if ($written === false || $written === 0) {
+                return false;
+            }
+            $data = substr($data, $written);
+        }
+        return true;
     }
 
     private static function Say(string $message): int
