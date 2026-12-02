@@ -35,7 +35,7 @@ class dashboard extends BasePage
     public static array $Folders = [];
     /** repositories that are in no folder */
     public static array $Loose = [];
-    /** @var array<string,int|null> repository name => when it last changed (Unix time) */
+    /** @var array<string,array{recorded:bool,time:?int}> by repository name, from modified.json */
     public static array $Modified = [];
 
     public static function Get(): void

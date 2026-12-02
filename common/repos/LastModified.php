@@ -12,13 +12,14 @@ use RuntimeException;
  * (DATA_FOLDER/cache/<user hash>/<repository>/modified.json) for the tip of every branch.
  *
  * It's brought up to date after a push, reading only the new commits, so the code browser
- * doesn't have to search history. Commits made some other way (straight in the server's folder)
- * are picked up the next time that branch is looked at. Deleting the file is always safe.
+ * doesn't have to search history and the dashboard doesn't have to run git at all. Commits made
+ * some other way (straight in the server's folder) are picked up the next time the repository is
+ * looked at. Deleting the file is safe: it's written again the same way.
  */
 final class LastModified
 {
     /** change this when the shape of the file changes, so old files are rebuilt */
-    private const int VERSION = 1;
+    private const int VERSION = 2;
     /** reading a long history for the first time can take a while */
     private const int TIMEOUT = 300;
 
@@ -30,7 +31,7 @@ final class LastModified
     /**
      * Brings the file up to date with the repository's branches.
      *
-     * @return array<string,array{commit:string,paths:array,commits:array}> by branch name
+     * @return array<string,array{commit:string,time:int,paths:array,commits:array}> by branch name
      * @throws RuntimeException when git or the file fails
      */
     public function Update(GitRepository $repo): array
@@ -38,6 +39,11 @@ final class LastModified
         $stored = $this->Read();
         $current = [];
         $done = [];
+        $times = [];
+        foreach ($repo->Run(['for-each-ref', '--format=%(objectname) %(committerdate:unix)', 'refs/heads'])->Lines() as $line) {
+            [$hash, $time] = array_pad(explode(' ', $line, 2), 2, '');
+            $times[$hash] = (int)$time;
+        }
         foreach ($repo->Branches() as $branch) {
             if ($branch->IsRemote) {
                 continue;
@@ -58,15 +64,40 @@ final class LastModified
                     ? self::Merge($old, $this->Collect($repo, $branch->Hash, $old['commit']))
                     : $this->Collect($repo, $branch->Hash, null);
             }
+            $same['time'] = $times[$branch->Hash] ?? 0;
             $current[$branch->Name] = $done[$branch->Hash] = $same;
         }
 
-        // loose comparison: the same entries in another order aren't a change
-        if ($current != $stored) {
+        // loose comparison: the same entries in another order aren't a change. An empty
+        // repository still gets a file, which is how it's told apart from one never recorded.
+        if ($current != $stored || !is_file($this->File())) {
             $this->Write($current);
         }
 
         return $current;
+    }
+
+    /**
+     * When the repository last changed, from the file alone: git isn't run.
+     *
+     * @return array{recorded:bool,time:?int} "recorded" is false when there's no usable file yet;
+     *         "time" is the newest branch's last commit (Unix time), or null when there are none
+     */
+    public function Latest(): array
+    {
+        $branches = $this->Read();
+        $recorded = $branches !== [];
+        if (!$recorded) {
+            try {
+                $stored = json_decode((string)@file_get_contents($this->File()), true);
+                $recorded = is_array($stored) && ($stored['version'] ?? null) === self::VERSION;
+            } catch (RuntimeException $e) {
+                error_log($e->getMessage());
+            }
+        }
+        $times = array_filter(array_column($branches, 'time'));
+
+        return ['recorded' => $recorded, 'time' => $times ? max($times) : null];
     }
 
     /**

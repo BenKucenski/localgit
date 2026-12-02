@@ -10,14 +10,17 @@ $e = static fn(string $value): string => htmlspecialchars($value);
 
 // One repository: draggable onto a folder, with when it last changed.
 $row = static function (string $repository) use ($e): void {
-    $time = dashboard::$Modified[$repository] ?? null;
+    $modified = dashboard::$Modified[$repository] ?? ['recorded' => false, 'time' => null];
+    $time = $modified['time'];
     ?>
     <li class="repo-row" draggable="true" data-repo="<?= $e($repository) ?>">
         <a class="repo-name" href="/repo?name=<?= $e(rawurlencode($repository)) ?>"><?= $e($repository) ?></a>
         <?php if ($time !== null) { ?>
             <time class="repo-when hint" datetime="<?= gmdate('c', $time) ?>" data-ts="<?= $time ?>"><?= gmdate('Y-m-d H:i', $time) ?> UTC</time>
-        <?php } else { ?>
+        <?php } elseif ($modified['recorded']) { ?>
             <span class="repo-when hint">No commits yet</span>
+        <?php } else { ?>
+            <span class="repo-when hint" title="Shows after the next push, or once you open the repository">Not recorded yet</span>
         <?php } ?>
     </li>
     <?php

@@ -64,12 +64,19 @@ abstract class RepoPage extends BasePage
 
         try {
             $scope = UserWorkspace::HashFor(CurrentUser::ID()) . '/' . strtolower(self::$Name);
-            self::$Browser = new RepoBrowser($repo, new JsonCache($scope), new LastModified($scope));
+            $modified = new LastModified($scope);
+            self::$Browser = new RepoBrowser($repo, new JsonCache($scope), $modified);
 
             $branches = $repo->Branches();
             // branches exist but none is checked out: a push straight into the folder used another name
             if ($branches && !array_filter($branches, static fn($b) => $b->IsCurrent) && $workspace->AdoptBranch($repo)) {
                 $branches = $repo->Branches();
+            }
+            // records what the dashboard shows, for repositories changed some other way than a push
+            try {
+                $modified->Update($repo);
+            } catch (RuntimeException $e) {
+                error_log('Recording last-changed times failed: ' . $e->getMessage());
             }
             self::$BranchNames = array_column($branches, 'Name');
             self::$TagNames = array_column($repo->Tags(), 'Name');

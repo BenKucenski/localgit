@@ -112,7 +112,7 @@ New pages under `/repo` should extend `common\web\RepoPage` and read the reposit
 
 ### Last-changed times
 
-The code browser's "last change" for each file and folder comes from `cache/<user hash>/<repository>/modified.json`, which holds it for the tip of every branch (`common\repos\LastModified`). A push over SSH updates it, reading only the new commits; a rewritten branch is read again from the start. Commits made directly in the server's folder are picked up the next time that branch is viewed. Tags and older commits aren't kept in it and are worked out from history. It's safe to delete.
+The code browser's "last change" for each file and folder comes from `cache/<user hash>/<repository>/modified.json`, which holds it for the tip of every branch (`common\repos\LastModified`). A push over SSH updates it, reading only the new commits; a rewritten branch is read again from the start. Commits made directly in the server's folder are picked up the next time the repository is viewed. The dashboard's "last changed" time for each repository is read from this file only, without running git; a repository with no file yet says "Not recorded yet" until it's pushed to or opened. Tags and older commits aren't kept in it and are worked out from history. It's safe to delete.
 
 ### Cache
 

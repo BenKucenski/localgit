@@ -96,28 +96,23 @@ final class UserWorkspace
     }
 
     /**
-     * When each repository last changed: the time of its newest commit on any branch or tag.
-     * A repository that is empty, or can't be read, has none.
+     * When each repository last changed, read only from its modified.json (see LastModified).
      *
      * @param string[] $names repository names, from Names()
-     * @return array<string,int|null> name => Unix time
+     * @return array<string,array{recorded:bool,time:?int}> by name
      */
     public function LastModified(array $names): array
     {
         $times = [];
         foreach ($names as $name) {
-            $times[$name] = null;
-            try {
-                $newest = trim($this->Open($name)->Run(
-                    ['for-each-ref', '--sort=-committerdate', '--count=1', '--format=%(committerdate:unix)', 'refs/heads', 'refs/tags'],
-                    check: false
-                )->Text());
-                $times[$name] = ctype_digit($newest) ? (int)$newest : null;
-            } catch (InvalidArgumentException|RuntimeException $e) {
-                error_log('Could not read when ' . $name . ' changed: ' . $e->getMessage());
-            }
+            $times[$name] = $this->Index($name)->Latest();
         }
         return $times;
+    }
+
+    private function Index(string $name): LastModified
+    {
+        return new LastModified($this->UserHash . '/' . strtolower($name));
     }
 
     /**
@@ -147,7 +142,14 @@ final class UserWorkspace
             throw $e;
         }
 
-        return $this->Open($name);
+        $repo = $this->Open($name);
+        try {
+            // so the dashboard can say "No commits yet" without asking git
+            $this->Index($name)->Update($repo);
+        } catch (RuntimeException $e) {
+            error_log('Recording the new repository failed: ' . $e->getMessage());
+        }
+        return $repo;
     }
 
     /**

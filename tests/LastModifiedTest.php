@@ -167,6 +167,36 @@ final class LastModifiedTest extends TestCase
         $this->assertMatchesHistory('');
     }
 
+    public function testTheLatestTimeComesFromTheFileAlone(): void
+    {
+        self::assertSame(['recorded' => false, 'time' => null], $this->index->Latest());
+        $this->index->Update($this->repo);
+        self::assertSame(['recorded' => true, 'time' => null], $this->index->Latest(), 'empty repository');
+
+        $this->commit(['a.txt' => "1\n"], 'first');
+        self::assertSame(['recorded' => true, 'time' => null], $this->index->Latest(), 'not updated yet');
+        $this->index->Update($this->repo);
+        self::assertSame(1_700_000_060, $this->index->Latest()['time']);
+
+        // the newest of all branches, not just the one checked out
+        $main = $this->repo->CurrentBranch();
+        $this->repo->Run(['checkout', '--quiet', '-b', 'side']);
+        $this->commit(['b.txt' => "1\n"], 'on the side');
+        $this->repo->Run(['checkout', '--quiet', $main]);
+        $this->index->Update($this->repo);
+        self::assertSame(1_700_000_120, $this->index->Latest()['time']);
+    }
+
+    public function testANewRepositoryIsRecordedAndTheListDoesNotAskGit(): void
+    {
+        $id = bin2hex(random_bytes(6));
+        $workspace = new UserWorkspace(UserAccount::Create("list-$id@example.test", $id . $id));
+        $workspace->Create('Fresh');
+        self::assertSame(['Fresh' => ['recorded' => true, 'time' => null]], $workspace->LastModified(['Fresh']));
+        // a name with no repository behind it: only the file is looked for, so nothing fails
+        self::assertSame(['missing' => ['recorded' => false, 'time' => null]], $workspace->LastModified(['missing']));
+    }
+
     public function testADamagedFileIsRebuilt(): void
     {
         $this->commit(['a.txt' => "1\n"], 'first');
