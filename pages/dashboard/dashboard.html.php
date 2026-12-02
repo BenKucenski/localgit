@@ -8,9 +8,8 @@ use QuickDRY\Web\Csrf;
 
 $e = static fn(string $value): string => htmlspecialchars($value);
 
-// One repository: draggable, with when it last changed. The select does the same job as dragging,
-// for the keyboard and for browsers without the script.
-$row = static function (string $repository, string $current) use ($e): void {
+// One repository: draggable onto a folder, with when it last changed.
+$row = static function (string $repository) use ($e): void {
     $time = dashboard::$Modified[$repository] ?? null;
     ?>
     <li class="repo-row" draggable="true" data-repo="<?= $e($repository) ?>">
@@ -19,20 +18,6 @@ $row = static function (string $repository, string $current) use ($e): void {
             <time class="repo-when hint" datetime="<?= gmdate('c', $time) ?>" data-ts="<?= $time ?>"><?= gmdate('Y-m-d H:i', $time) ?> UTC</time>
         <?php } else { ?>
             <span class="repo-when hint">No commits yet</span>
-        <?php } ?>
-        <?php if (dashboard::$Folders) { ?>
-            <form method="post" action="/dashboard" class="repo-move">
-                <?= Csrf::HiddenInput() ?>
-                <input type="hidden" name="action" value="move">
-                <input type="hidden" name="repository" value="<?= $e($repository) ?>">
-                <select name="folder" aria-label="Folder for <?= $e($repository) ?>" data-submit-on-change>
-                    <option value="">No folder</option>
-                    <?php foreach (array_keys(dashboard::$Folders) as $folder) { ?>
-                        <option value="<?= $e($folder) ?>" <?= $folder === $current ? 'selected' : '' ?>><?= $e($folder) ?></option>
-                    <?php } ?>
-                </select>
-                <noscript><button type="submit" class="btn-secondary">Move</button></noscript>
-            </form>
         <?php } ?>
     </li>
     <?php
@@ -64,7 +49,7 @@ $row = static function (string $repository, string $current) use ($e): void {
     <?php if (!dashboard::$Repositories) { ?>
         <p class="hint">You don't have any repositories yet.</p>
     <?php } else { ?>
-        <p class="hint">Drag a repository onto a folder to sort it. Folders only organize this list: clone addresses don't change.</p>
+        <p class="hint">Drag a repository onto a folder to sort it, or onto "Not in a folder" to take it out. Folders only organize this list: clone addresses don't change.</p>
 
         <?php foreach (dashboard::$Folders as $folder => $repositories) { ?>
             <details class="folder drop-zone" open data-folder="<?= $e((string)$folder) ?>">
@@ -73,7 +58,7 @@ $row = static function (string $repository, string $current) use ($e): void {
                     <span class="badge"><?= count($repositories) ?></span>
                 </summary>
                 <ul class="list">
-                    <?php foreach ($repositories as $repository) { $row($repository, (string)$folder); } ?>
+                    <?php foreach ($repositories as $repository) { $row($repository); } ?>
                     <?php if (!$repositories) { ?><li class="hint folder-empty">Drop repositories here.</li><?php } ?>
                 </ul>
                 <div class="folder-tools">
@@ -105,7 +90,7 @@ $row = static function (string $repository, string $current) use ($e): void {
         <div class="drop-zone loose" data-folder="">
             <?php if (dashboard::$Folders) { ?><h3>Not in a folder</h3><?php } ?>
             <ul class="list">
-                <?php foreach (dashboard::$Loose as $repository) { $row($repository, ''); } ?>
+                <?php foreach (dashboard::$Loose as $repository) { $row($repository); } ?>
                 <?php if (!dashboard::$Loose) { ?><li class="hint folder-empty">Drop repositories here to take them out of a folder.</li><?php } ?>
             </ul>
         </div>

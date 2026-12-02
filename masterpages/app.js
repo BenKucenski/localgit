@@ -82,10 +82,6 @@
         time.title = then.toLocaleString();
     });
 
-    document.querySelectorAll('select[data-submit-on-change]').forEach(function (select) {
-        select.addEventListener('change', function () { select.form.submit(); });
-    });
-
     var dragged = null;
     function dropTarget(event) { return event.target.closest ? event.target.closest('.drop-zone') : null; }
     function clearDropMarks() {

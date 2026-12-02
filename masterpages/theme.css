@@ -252,8 +252,6 @@ a.contrib-cell.selected { outline: 2px solid var(--ps-navy); outline-offset: 1px
 .repo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; cursor: grab; }
 .repo-row .repo-name { flex: 1 1 200px; }
 .repo-row .repo-when { white-space: nowrap; }
-.repo-row .repo-move { margin: 0; }
-.repo-row .repo-move select { min-height: 30px; padding: 2px 8px; font-size: 13px; }
 .repo-row.dragging { opacity: .45; }
 .drop-zone.drop-over { outline: 2px dashed var(--ps-accent); outline-offset: 2px; background: var(--ps-info-bg); }
 .new-folder { margin-top: 16px; }
