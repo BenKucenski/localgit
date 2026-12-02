@@ -496,6 +496,17 @@ Get-ScheduledTaskInfo -TaskName 'localgit SSH keys' | Select-Object LastRunTime,
             that log.</li>
         <li><strong>"Bad owner or permissions" in the SSH log:</strong> delete <code>authorized_keys</code> from an administrator window,
             repeat the <code>icacls $ssh</code> command in step 4, and run the task again.</li>
+        <li><strong>Git on the command line works, but TortoiseGit can't connect:</strong> TortoiseGit normally uses its own SSH
+            program, TortoiseGitPlink. It reads PuTTY <code>.ppk</code> keys, not your <code>ssh-keygen</code> key, and it ignores
+            the SSH config file, which is where the <code>cloudflared</code> entry for a
+            <a href="#cloudflare-client">Cloudflare Tunnel</a> lives. Tell TortoiseGit to use Windows' own SSH instead:
+            right-click in File Explorer, choose <strong>TortoiseGit &rarr; Settings &rarr; Network</strong>, and set
+            <strong>SSH client</strong> to <code>C:\Windows\System32\OpenSSH\ssh.exe</code>. When cloning, leave
+            <strong>Load Putty Key</strong> unchecked. This applies to all your TortoiseGit repositories, so any that use PuTTY
+            keys stop working until you switch back. The steps are also on the <a href="/keys#tortoisegit">SSH keys</a> page.</li>
+        <li><strong>Push refused, "Cannot create the branch ... already exists":</strong> a branch with the same name but different
+            capital letters is already in the repository (for example <code>Feature</code> and <code>feature</code>). Push to the existing
+            branch, or choose a different name.</li>
         <li><strong>"This key is no longer active":</strong> the key or its account was deleted. Add the key again.</li>
         <li><strong>"Repository not found":</strong> check the spelling. You can only reach your own repositories.</li>
         <li><strong>"Something went wrong on the server":</strong> see <code>ssh.log</code>. Check the git account's access from step 4.</li>
