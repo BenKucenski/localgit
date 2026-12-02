@@ -110,6 +110,10 @@ New pages under `/repo` should extend `common\web\RepoPage` and read the reposit
 
 `/contributions` draws a GitHub-style calendar of commits per day, for the last twelve months or any calendar year with commits, and lists which repositories a clicked day's commits were in. A commit counts when its author email is the signed-in account's email (case ignored). It's counted once however many branches it's on, on the day in its own author date and time zone. Pull requests and issues don't exist here, so only commits show. The counting is `common\repos\Contributions`; what's worked out for a repository is cached in the folder below, keyed by a hash of its branches and tags, so a repository is only read again after a push.
 
+### Last-changed times
+
+The code browser's "last change" for each file and folder comes from `cache/<user hash>/<repository>/modified.json`, which holds it for the tip of every branch (`common\repos\LastModified`). A push over SSH updates it, reading only the new commits; a rewritten branch is read again from the start. Commits made directly in the server's folder are picked up the next time that branch is viewed. Tags and older commits aren't kept in it and are worked out from history. It's safe to delete.
+
 ### Cache
 
 `DATA_FOLDER/cache/<user hash>/<repository>/` holds JSON for folder listings, latest commits, commit counts, path types and contribution counts. Entries are keyed by commit hash, so they can't go stale, and branches and tags are always read live. Nothing expires; you can delete the cache folder at any time. If you change the shape of cached data, raise `JsonCache::VERSION`.

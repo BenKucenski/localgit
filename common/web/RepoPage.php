@@ -5,6 +5,7 @@ namespace common\web;
 
 use common\git\GitException;
 use common\repos\JsonCache;
+use common\repos\LastModified;
 use common\repos\RepoBrowser;
 use common\repos\UserWorkspace;
 use InvalidArgumentException;
@@ -62,7 +63,8 @@ abstract class RepoPage extends BasePage
         }
 
         try {
-            self::$Browser = new RepoBrowser($repo, new JsonCache(UserWorkspace::HashFor(CurrentUser::ID()) . '/' . strtolower(self::$Name)));
+            $scope = UserWorkspace::HashFor(CurrentUser::ID()) . '/' . strtolower(self::$Name);
+            self::$Browser = new RepoBrowser($repo, new JsonCache($scope), new LastModified($scope));
 
             $branches = $repo->Branches();
             // branches exist but none is checked out: a push straight into the folder used another name

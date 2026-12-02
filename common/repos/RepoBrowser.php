@@ -19,7 +19,8 @@ final class RepoBrowser
 
     public function __construct(
         public readonly GitRepository $Repo,
-        private readonly JsonCache    $Cache
+        private readonly JsonCache    $Cache,
+        private readonly ?LastModified $Modified = null
     )
     {
     }
@@ -32,14 +33,19 @@ final class RepoBrowser
     public function Folder(string $commit, string $path): array
     {
         return $this->Cache->Remember(['folder', $commit, $path], function () use ($commit, $path) {
-            $last = $this->Repo->LastCommits($commit, $path);
+            $entries = $this->Repo->ListTree($commit, $path);
+            $last = $this->Modified?->Folder($this->Repo, $commit, $path);
+            // search history only for what the file can't answer: older commits, tags, odd names
+            if ($last === null || array_filter($entries, static fn(GitTreeEntry $e) => !isset($last[$e->Name]))) {
+                $last = $this->Repo->LastCommits($commit, $path);
+            }
             return array_map(static fn(GitTreeEntry $e) => [
                 'name' => $e->Name,
                 'type' => $e->Type,
                 'mode' => $e->Mode,
                 'size' => $e->Size,
                 'commit' => $last[$e->Name] ?? null,
-            ], $this->Repo->ListTree($commit, $path));
+            ], $entries);
         });
     }
 

@@ -6,6 +6,7 @@ namespace common\ssh;
 use common\git\GitClient;
 use common\git\GitRepository;
 use common\keys\SshKeyStore;
+use common\repos\LastModified;
 use common\repos\UserWorkspace;
 use common\users\UserAccount;
 use InvalidArgumentException;
@@ -112,6 +113,11 @@ final class GitShell
                     $workspace->AdoptBranch($repo);
                 } catch (RuntimeException $e) {
                     self::Log($userHash, $command, 'pushed, but could not check out the branch: ' . $e->getMessage());
+                }
+                try {
+                    (new LastModified(UserWorkspace::HashFor($account->Email) . '/' . strtolower($request['name'])))->Update($repo);
+                } catch (Throwable $e) {
+                    self::Log($userHash, $command, 'pushed, but could not record last-changed times: ' . $e->getMessage());
                 }
             }
             return $code;
