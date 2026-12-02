@@ -48,12 +48,6 @@ $argument = $ssh ?? '"' . $folder . '"';
                 <pre>git add -A
 git commit -m "First commit"
 git push -u origin HEAD</pre>
-
-                <h3>Or push a project you already have</h3>
-                <p>If your project is already a Git repository with commits, skip the steps above and run these in its folder:</p>
-                <pre>git remote add localgit <?= Html::E($argument) ?>
-
-git push -u localgit HEAD</pre>
             <?php } else { ?>
                 <h3>3. Work with it</h3>
                 <p>Get new commits:</p>
@@ -62,6 +56,17 @@ git push -u localgit HEAD</pre>
                 <pre>git add -A
 git commit -m "Describe your change"
 git push</pre>
+            <?php } ?>
+
+            <h3><?= $empty ? 'Or push a project you already have' : 'Move an existing project here' ?></h3>
+            <p>If your project is already a Git repository with commits<?= $empty ? ', skip the steps above and' : ' somewhere else, you can' ?> run these in its folder:</p>
+            <pre>git remote add localgit <?= Html::E($argument) ?>
+
+git push -u localgit HEAD</pre>
+            <?php if (!$empty) { ?>
+                <p class="hint">Git rejects the push if its history doesn't match what's already here.
+                    To point a copy that you cloned from somewhere else at this server instead, run
+                    <code>git remote set-url origin <?= Html::E($argument) ?></code></p>
             <?php } ?>
 
             <?php if ($ssh !== null && $folder !== null) { ?>
