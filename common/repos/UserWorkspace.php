@@ -96,6 +96,31 @@ final class UserWorkspace
     }
 
     /**
+     * When each repository last changed: the time of its newest commit on any branch or tag.
+     * A repository that is empty, or can't be read, has none.
+     *
+     * @param string[] $names repository names, from Names()
+     * @return array<string,int|null> name => Unix time
+     */
+    public function LastModified(array $names): array
+    {
+        $times = [];
+        foreach ($names as $name) {
+            $times[$name] = null;
+            try {
+                $newest = trim($this->Open($name)->Run(
+                    ['for-each-ref', '--sort=-committerdate', '--count=1', '--format=%(committerdate:unix)', 'refs/heads', 'refs/tags'],
+                    check: false
+                )->Text());
+                $times[$name] = ctype_digit($newest) ? (int)$newest : null;
+            } catch (InvalidArgumentException|RuntimeException $e) {
+                error_log('Could not read when ' . $name . ' changed: ' . $e->getMessage());
+            }
+        }
+        return $times;
+    }
+
+    /**
      * Names are unique ignoring case, as Windows folder names are.
      *
      * @throws InvalidArgumentException for a bad name
