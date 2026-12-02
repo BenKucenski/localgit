@@ -169,3 +169,7 @@ Failures throw `GitException`; its `Result` has the exit code and output.
 
 - A repository's own hooks and config can run programs. Only open repositories you trust, and don't let a request choose arbitrary folders, config keys or `Run()` arguments.
 - Under IIS or Apache, PHP runs as a service account. It won't see your saved credentials or `.gitconfig`, and Git will refuse repositories owned by another user ("dubious ownership"). For a local tool, `php -S localhost:8000 -t public public/index.php` runs as you.
+
+## License
+
+Public domain, under the [Unlicense](LICENSE). This project was built with AI assistance. Everything written for it is dedicated to the public domain, so use it for any purpose without asking. The libraries it depends on (in `vendor/`) keep their own licenses.
